@@ -1,4 +1,4 @@
-import 'package:file_picker/file_picker.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -240,10 +240,9 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
     try {
       final stored = await controller.loader.storedImagePath();
       final initial = stored != null && stored.startsWith('/') ? stored : null;
-      final picked = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: '选择照片文件夹',
-        lockParentWindow: true,
+      final picked = await getDirectoryPath(
         initialDirectory: initial,
+        confirmButtonText: '选择',
       );
       if (!mounted) return;
       if (picked == null || picked.trim().isEmpty) {

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+3
+version: 1.0.0+4
 
 environment:
   sdk: ^3.12.1
@@ -38,8 +38,8 @@ dependencies:
   shared_preferences: ^2.5.3
   path_provider: ^2.1.5
   path: ^1.9.1
-  # macOS「来源」弹出系统文件夹窗口。其它平台只是编进工程，不会被调用。
-  file_picker: ^8.1.7
+  # macOS「来源」弹出系统文件夹窗口。
+  file_selector: ^1.0.3
   # 只在 macos_image_loader.dart 里引用。Windows / iOS / Android 不要 import。
   macos_secure_bookmarks: ^0.3.0
   # Used only by ios_image_loader.dart / android_image_loader.dart.
