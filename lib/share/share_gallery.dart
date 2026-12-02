@@ -24,7 +24,7 @@ const List<_Spot> _gallerySpots = [
   _Spot(0.83, 0.37, 0.30),
 ];
 
-void _paintGallery(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style) {
+void _paintGallery(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style, String watermark) {
   for (final spot in _gallerySpots) {
     final center = Offset(spot.x * cw, spot.y * ch);
     final rx = cw * 0.22;
@@ -55,11 +55,12 @@ void _paintGallery(Canvas canvas, double cw, double ch, List<ui.Image> photos, _
       photos[photoIndex],
       _Slot(spot.x, spot.y, spot.w, 0, mark: photos.length >= 2 ? photoIndex == 1 : true),
       style,
+      watermark,
     );
   }
 }
 
-void _hung(Canvas canvas, double cw, double ch, ui.Image photo, _Slot slot, _Style style) {
+void _hung(Canvas canvas, double cw, double ch, ui.Image photo, _Slot slot, _Style style, String watermark) {
   final pw = slot.w * cw;
   final ph = pw * 1.12;
   final edge = pw * 0.028;
@@ -96,7 +97,7 @@ void _hung(Canvas canvas, double cw, double ch, ui.Image photo, _Slot slot, _Sty
   );
   canvas.restore();
   if (slot.mark) {
-    _watermark(canvas, window.bottom + (outer.bottom - edge - window.bottom) / 2, pw * 0.86, style.ink);
+    _watermark(canvas, window.bottom + (outer.bottom - edge - window.bottom) / 2, pw * 0.86, style.ink, watermark);
   }
   canvas.restore();
 }

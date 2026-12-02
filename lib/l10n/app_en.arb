@@ -1,0 +1,204 @@
+{
+  "@@locale": "en",
+  "appTitle": "LightTable",
+  "cancel": "Cancel",
+  "save": "Save",
+  "choose": "Choose",
+  "back": "Back",
+  "export": "Export",
+  "today": "Today",
+  "unknown": "Unknown",
+  "todayTooltip": "Jump to today",
+  "sourceLabel": "Source",
+  "chooseFolderTooltip": "Choose folder",
+  "photoFolderTooltip": "Photo folder",
+  "updateLabel": "Update",
+  "updateTooltip": "Rescan folder and update saved list",
+  "reloadLabel": "Reload",
+  "reloadTooltip": "Reload",
+  "shareLabel": "Share",
+  "shareTooltip": "Share",
+  "tapBatchToShare": "Tap a batch to share",
+  "shareLimitExceeded": "This stack has over 100 items. Zoom in on the timeline and try again.",
+  "shareNoPhotos": "There are no shareable photos in this stack.",
+  "cannotOpenPhoto": "Unable to open this photo",
+  "cannotOpenFolderPicker": "Unable to open folder picker",
+  "folderDialogTitle": "Photo Folder",
+  "folderDialogBody": "Enter the folder containing your photos. Leave blank to reset to the folder next to the app. Photos and videos in subfolders will also be loaded.",
+  "rangeAll": "All",
+  "rangeDays7": "Last 7 Days",
+  "rangeDays30": "Last 30 Days",
+  "rangeThisYear": "This Year",
+  "kindPhotos": "Photos",
+  "kindVideos": "Videos",
+  "importAllYears": "Import All",
+  "importRecentYears": "Last {years} {years, plural, =1{Year} other{Years}}",
+  "@importRecentYears": {
+    "placeholders": {
+      "years": {
+        "type": "int"
+      }
+    }
+  },
+  "importYearsTooltip": "When your library is large, importing only recent years is much faster",
+  "allYearsOption": "All",
+  "recentYearsOption": "Last {years} {years, plural, =1{Year} other{Years}}",
+  "@recentYearsOption": {
+    "placeholders": {
+      "years": {
+        "type": "int"
+      }
+    }
+  },
+  "byHour": "By Hour",
+  "byHours": "By {count}h",
+  "@byHours": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "byDay": "By Day",
+  "byDays": "By {count}d",
+  "@byDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "byWeek": "By Week",
+  "byWeeks": "By {count}w",
+  "@byWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "byMonth": "By Month",
+  "byMonths": "By {count}mo",
+  "@byMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "byYear": "By Year",
+  "byYears": "By {count}y",
+  "@byYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locateInAlbum": "Show in Photos",
+  "locateInFolder": "Show in Folder",
+  "previewHintGrid": "Tap a photo to view    Long-press or right-click to flip    Tap blank area to close",
+  "previewHintZoom": "Drag to pan    Pinch or scroll to zoom    Tap around to return",
+  "videoBadge": "Video",
+  "videoDuration": "Video  {duration}",
+  "@videoDuration": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "noLocation": "No Location",
+  "unknownCameraBody": "Unknown Camera",
+  "unknownLens": "Unknown Lens",
+  "noExposureInfo": "No Exposure Info",
+  "shareCardError": "Couldn't lay out this share card",
+  "shareMaxThree": "Up to 3 photos",
+  "shareFileName": "LightTable.jpg",
+  "shareSystemFailed": "System share sheet couldn't open",
+  "shareHint": "Tap photos below (up to 3) · Swipe left/right to switch style",
+  "shareComposing": "Composing…",
+  "shareStyleDesk": "Wood Desk",
+  "shareStyleBoard": "Corkboard",
+  "shareStyleGallery": "Gallery",
+  "shareStyleAlbum": "Album",
+  "shareStyleFrames": "Frames",
+  "shareStyleFilm": "Film",
+  "shareStylePolaroid": "Polaroid",
+  "shareWatermark": "LightTable",
+  "emptySystemAlbum": "No photos in album.\nIf you just granted permission, tap \"Reload\" to try again.",
+  "emptyMacNoFolder": "No photo folder selected yet.\nTap \"Source\" to choose a folder.",
+  "emptyNoPhotos": "No photos found. Tap \"Reload\" to try again.",
+  "emptyFolderPlace": "No photos found here:\n{place}\nThe system Photos library won't be opened directly. Tap \"Source\" to pick another folder, then \"Reload\".",
+  "@emptyFolderPlace": {
+    "placeholders": {
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "scanCountingStart": "Scanning folder",
+  "scanCountingFiles": "Scanning · {count} files seen",
+  "@scanCountingFiles": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scanLoadingStart": "Loading",
+  "scanLoadingFound": "Loading · {count} found",
+  "@scanLoadingFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scanLoadingProgress": "Loading {done}/{total} · Tap to open once finished",
+  "@scanLoadingProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "systemAlbum": "System Album",
+  "defaultSourceSuffix": " (Default)",
+  "errFolderNotFound": "Folder not found: {path}\nTap \"Source\" to enter a photo folder, or place photos in this directory.",
+  "@errFolderNotFound": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "errMacReselectHint": " Tap \"Source\" and select it again in the system dialog.",
+  "errCannotReadFolder": "Unable to read folder: {path} {detail}{hint}",
+  "@errCannotReadFolder": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      },
+      "hint": {
+        "type": "String"
+      }
+    }
+  },
+  "errFileNotFound": "File not found",
+  "errCannotRevealFinder": "Unable to reveal in Finder",
+  "errCannotOpenFolder": "Unable to open containing folder",
+  "errNoBookmarkAuth": "Failed to obtain persistent folder permission.",
+  "errMacFolderInvalid": "The previously selected folder is no longer available. Tap \"Source\" to choose again.",
+  "errMacPickFolder": "Tap \"Source\" to choose a photo folder.",
+  "errMacFolderDenied": "The system no longer allows access to the previous folder. Tap \"Source\" to choose again.",
+  "errNoAlbumPermission": "No photo library access. Please allow access to photos and videos in System Settings, then tap \"Reload\".",
+  "errPhotoNotFoundInAlbum": "Photo not found in album",
+  "errCannotOpenAlbum": "Unable to open album"
+}

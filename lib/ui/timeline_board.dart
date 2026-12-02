@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/media_batch.dart';
 import '../state/album_controller.dart';
 import '../theme/app_theme.dart';
@@ -255,6 +256,8 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
                   scrollX: scroll,
                   pixelsPerDay: ppd,
                   rulerHeight: TimelineMetrics.rulerHeight,
+                  locale: Localizations.localeOf(context),
+                  todayLabel: AppLocalizations.of(context).today,
                 ),
               ),
             ),
@@ -322,15 +325,16 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
   }
 
   String _emptyCopy() {
+    final l10n = AppLocalizations.of(context);
     final place = widget.controller.sourceLabel;
     if (place == '系统相册') {
-      return '相册里没有照片。\n如果刚允许了权限，点「读取」再试一次。';
+      return l10n.emptySystemAlbum;
     }
     if (defaultTargetPlatform == TargetPlatform.macOS && place.isEmpty) {
-      return '还没有选照片文件夹。\n点「来源」，在系统弹窗里选一个文件夹。';
+      return l10n.emptyMacNoFolder;
     }
-    if (place.isEmpty) return '没有照片。点「读取」再试一次。';
-    return '没有在这里找到照片：\n$place\n系统「照片」图库不会被拆开。可以点「来源」换一个文件夹，再点「读取」。';
+    if (place.isEmpty) return l10n.emptyNoPhotos;
+    return l10n.emptyFolderPlace(widget.controller.localizedSourceLabel(l10n));
   }
 
   Widget _placedBatch({
@@ -492,11 +496,15 @@ class _DeskPainter extends CustomPainter {
   final double scrollX;
   final double pixelsPerDay;
   final double rulerHeight;
+  final Locale locale;
+  final String todayLabel;
 
   const _DeskPainter({
     required this.scrollX,
     required this.pixelsPerDay,
     required this.rulerHeight,
+    required this.locale,
+    required this.todayLabel,
   });
 
   @override
@@ -505,7 +513,7 @@ class _DeskPainter extends CustomPainter {
     final ppd = pixelsPerDay <= 0 ? 1.0 : pixelsPerDay;
     final start = scrollX / ppd;
     final end = (scrollX + size.width) / ppd;
-    final geometry = rulerFor(pixelsPerDay: ppd, startDays: start - 1, endDays: end + 1);
+    final geometry = rulerFor(pixelsPerDay: ppd, startDays: start - 1, endDays: end + 1, locale: locale);
 
     final shade = Paint()..color = const Color(0x10F3EFE4);
     for (final band in geometry.bands) {
@@ -568,9 +576,9 @@ class _DeskPainter extends CustomPainter {
           ..strokeWidth = 1.2,
       );
       final tag = TextPainter(
-        text: const TextSpan(
-          text: '今天',
-          style: TextStyle(color: DeskColors.ink, fontSize: 11, fontWeight: FontWeight.w700),
+        text: TextSpan(
+          text: todayLabel,
+          style: const TextStyle(color: DeskColors.ink, fontSize: 11, fontWeight: FontWeight.w700),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -588,6 +596,8 @@ class _DeskPainter extends CustomPainter {
   bool shouldRepaint(covariant _DeskPainter oldDelegate) {
     return oldDelegate.scrollX != scrollX ||
         oldDelegate.pixelsPerDay != pixelsPerDay ||
-        oldDelegate.rulerHeight != rulerHeight;
+        oldDelegate.rulerHeight != rulerHeight ||
+        oldDelegate.locale != locale ||
+        oldDelegate.todayLabel != todayLabel;
   }
 }

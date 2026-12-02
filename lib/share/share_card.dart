@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
+import '../l10n/app_localizations.dart';
+
 part 'share_album.dart';
 part 'share_board.dart';
 part 'share_desk.dart';
@@ -22,6 +24,19 @@ class ShareStyle {
   final String label;
 
   const ShareStyle(this.id, this.label);
+
+  String localizedLabel(AppLocalizations l10n) {
+    return switch (id) {
+      'desk' => l10n.shareStyleDesk,
+      'board' => l10n.shareStyleBoard,
+      'gallery' => l10n.shareStyleGallery,
+      'album' => l10n.shareStyleAlbum,
+      'frames' => l10n.shareStyleFrames,
+      'film' => l10n.shareStyleFilm,
+      'polaroid' => l10n.shareStylePolaroid,
+      _ => label,
+    };
+  }
 }
 
 /// Swiping the preview walks this list.
@@ -140,7 +155,11 @@ List<int> _occupiedSpots(int count) {
 }
 
 /// Draws up to three prints on the chosen share background.
-Future<Uint8List> composeShareCard(List<Uint8List> photos, {String styleId = 'desk'}) async {
+Future<Uint8List> composeShareCard(
+  List<Uint8List> photos, {
+  String styleId = 'desk',
+  String watermark = '光桌｜LightTable',
+}) async {
   final style = _styles[styleId];
   if (style == null) {
     throw StateError('还没有这个风格');
@@ -167,16 +186,16 @@ Future<Uint8List> composeShareCard(List<Uint8List> photos, {String styleId = 'de
   }
   final warmed = <ui.Image>[];
   if (style.film) {
-    await _paintFilm(canvas, cw, ch, decoded, style);
+    await _paintFilm(canvas, cw, ch, decoded, style, watermark);
   } else if (style.polaroid) {
-    _paintPolaroidDesk(canvas, backImage!, decoded, style);
+    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark);
   } else if (style.gallery) {
-    _paintGallery(canvas, cw, ch, decoded, style);
+    _paintGallery(canvas, cw, ch, decoded, style, watermark);
   } else if (style.frames) {
-    warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style));
+    warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark));
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
-    await _paintPrints(canvas, cw, ch, decoded, style, grain);
+    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark);
   }
   final picture = recorder.endRecording();
   final out = await picture.toImage(cw.round(), ch.round());

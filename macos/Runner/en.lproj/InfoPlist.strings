@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "LightTable";
+"CFBundleName" = "LightTable";
+"NSPhotoLibraryUsageDescription" = "LightTable needs access to your photo library to display your photos and videos.";
+"NSCameraUsageDescription" = "LightTable needs camera access to take photos.";
+"NSLocationWhenInUseUsageDescription" = "LightTable uses location information to display where your photos were taken.";

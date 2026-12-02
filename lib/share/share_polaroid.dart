@@ -12,7 +12,7 @@ const _polaroidStyle = _Style(
   polaroid: true,
 );
 
-void _paintPolaroidDesk(Canvas canvas, ui.Image back, List<ui.Image> photos, _Style style) {
+void _paintPolaroidDesk(Canvas canvas, ui.Image back, List<ui.Image> photos, _Style style, String watermark) {
   final cw = back.width.toDouble();
   final ch = back.height.toDouble();
   final lipM = -0.3602 * (ch / 1728) / (cw / 1152);
@@ -34,7 +34,7 @@ void _paintPolaroidDesk(Canvas canvas, ui.Image back, List<ui.Image> photos, _St
     canvas.save();
     canvas.translate(slot.x * cw, slot.y * ch);
     canvas.rotate(slot.rot);
-    _paintPolaroid(canvas, pw, ph, photos[slotIndex + 1], style, null, false, true, null);
+    _paintPolaroid(canvas, pw, ph, photos[slotIndex + 1], style, null, false, true, null, watermark);
     canvas.restore();
   }
   if (photos.isNotEmpty) {
@@ -49,7 +49,7 @@ void _paintPolaroidDesk(Canvas canvas, ui.Image back, List<ui.Image> photos, _St
     canvas.save();
     canvas.translate(anchorX - (ph / 2 + tuck) * sinR, anchorY + (ph / 2) * cosR - tuck * cosR);
     canvas.rotate(rot);
-    _paintPolaroid(canvas, pw, ph, photos.first, style, null, true, true, null);
+    _paintPolaroid(canvas, pw, ph, photos.first, style, null, true, true, null, watermark);
     canvas.restore();
   }
   final lipX = cw * 0.46;

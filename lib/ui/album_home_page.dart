@@ -3,13 +3,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/app_localizations.dart';
 import '../loaders/image_loader.dart';
 import '../models/media_asset.dart';
 import '../models/media_batch.dart';
 import '../share/share_card.dart';
 import '../state/album_controller.dart';
 import '../theme/app_theme.dart';
-import '../timeline/time_resolution.dart';
 import '../timeline/timeline_metrics.dart';
 import 'batch_preview.dart';
 import 'share_sheet.dart';
@@ -138,7 +138,9 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
                           resolution: controller.resolutionFor(_track),
                           originGlobal: controller.previewOrigin,
                           onClose: controller.closePreview,
-                          locateLabel: _onPhone ? '在相册中显示' : '在文件夹中显示',
+                          locateLabel: _onPhone
+                              ? AppLocalizations.of(context).locateInAlbum
+                              : AppLocalizations.of(context).locateInFolder,
                           resolveOriginal: controller.loader.materializeOriginal,
                           onReveal: _revealAsset,
                           onFocusPage: controller.prioritizeThumbs,
@@ -173,7 +175,8 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
       await controller.loader.reveal(asset);
     } catch (error) {
       if (!mounted) return;
-      final text = error is LibraryException ? error.message : '无法打开这张照片';
+      final l10n = AppLocalizations.of(context);
+      final text = error is LibraryException ? error.localized(l10n) : l10n.cannotOpenPhoto;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
     }
   }
@@ -194,12 +197,13 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
   }
 
   void _tryShare(MediaBatch batch, Offset? origin) {
+    final l10n = AppLocalizations.of(context);
     if (batch.items.length > sharePhotoLimit) {
-      _toast('这一摞超过 100 张。请放大时间轴之后再点选。');
+      _toast(l10n.shareLimitExceeded);
       return;
     }
     if (!batch.items.any((item) => item.kind == MediaKind.image)) {
-      _toast('这一摞里没有可以分享的照片。');
+      _toast(l10n.shareNoPhotos);
       return;
     }
     setState(() {
@@ -242,7 +246,7 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
       final initial = stored != null && stored.startsWith('/') ? stored : null;
       final picked = await getDirectoryPath(
         initialDirectory: initial,
-        confirmButtonText: '选择',
+        confirmButtonText: mounted ? AppLocalizations.of(context).choose : 'Choose',
       );
       if (!mounted) return;
       if (picked == null || picked.trim().isEmpty) {
@@ -254,8 +258,14 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
       await controller.setFolder(picked.trim());
     } catch (error) {
       if (!mounted) return;
-      final text = error is LibraryException ? error.message : '没法打开文件夹窗口';
-      controller.error = text;
+      final l10n = AppLocalizations.of(context);
+      if (error is LibraryException) {
+        controller.rawError = error;
+        controller.error = error.localized(l10n);
+      } else {
+        controller.rawError = null;
+        controller.error = l10n.cannotOpenFolderPicker;
+      }
       setState(() {});
     } finally {
       _picking = false;
@@ -275,16 +285,17 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) {
+        final l10n = AppLocalizations.of(context);
         return AlertDialog(
           backgroundColor: DeskColors.raised,
-          title: const Text('照片文件夹'),
+          title: Text(l10n.folderDialogTitle),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                '填写照片所在的文件夹。留空则改回程序旁边的文件夹。会连同子文件夹里的照片和视频一起读。',
-                style: TextStyle(color: DeskColors.muted, fontSize: 13, height: 1.45),
+              Text(
+                l10n.folderDialogBody,
+                style: const TextStyle(color: DeskColors.muted, fontSize: 13, height: 1.45),
               ),
               const SizedBox(height: 14),
               TextField(
@@ -301,10 +312,10 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
             TextButton(
               onPressed: () => Navigator.pop(context, field.text),
-              child: const Text('保存'),
+              child: Text(l10n.save),
             ),
           ],
         );
@@ -333,9 +344,12 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final resolution = controller.resolutionFor(track);
     final mobile = defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
     final allowFolder = controller.loader.canConfigureFolder && !mobile;
+    final sourceText = controller.localizedSourceLabel(l10n);
+    final errorText = controller.localizedError(l10n);
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
       decoration: const BoxDecoration(
@@ -346,32 +360,32 @@ class _Toolbar extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Text('光桌', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.2)),
+              Text(l10n.appTitle, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.2)),
               const Spacer(),
               if (controller.limitsImportByDate) _ImportYearsMenu(controller: controller),
-              Text('按${resolution.label}', style: const TextStyle(color: DeskColors.muted, fontSize: 13)),
+              Text(resolution.localizedScaleLabel(l10n), style: const TextStyle(color: DeskColors.muted, fontSize: 13)),
               const SizedBox(width: 4),
               _IconButton(
-                tooltip: '回到今天',
-                label: '今天',
+                tooltip: l10n.todayTooltip,
+                label: l10n.today,
                 onPressed: () => controller.revealToday(MediaQuery.sizeOf(context).width),
               ),
               if (allowFolder)
                 _IconButton(
-                  tooltip: defaultTargetPlatform == TargetPlatform.macOS ? '选择文件夹' : '照片文件夹',
-                  label: '来源',
+                  tooltip: defaultTargetPlatform == TargetPlatform.macOS ? l10n.chooseFolderTooltip : l10n.photoFolderTooltip,
+                  label: l10n.sourceLabel,
                   onPressed: onFolder,
                 ),
               if (allowFolder)
                 _IconButton(
-                  tooltip: '重新扫描文件夹，并更新已保存的列表',
-                  label: '更新',
+                  tooltip: l10n.updateTooltip,
+                  label: l10n.updateLabel,
                   onPressed: () => controller.reload(refresh: true),
                 ),
-              if (!controller.loading && (controller.error != null || controller.master.isEmpty))
-                _IconButton(tooltip: '重新读取', label: '读取', onPressed: () => controller.reload()),
+              if (!controller.loading && (errorText != null || controller.master.isEmpty))
+                _IconButton(tooltip: l10n.reloadTooltip, label: l10n.reloadLabel, onPressed: () => controller.reload()),
               if (onShare != null && !shareArmed)
-                _IconButton(tooltip: '分享', label: '分享', onPressed: onShare!),
+                _IconButton(tooltip: l10n.shareTooltip, label: l10n.shareLabel, onPressed: onShare!),
             ],
           ),
           if (onShare != null && shareArmed)
@@ -380,7 +394,7 @@ class _Toolbar extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('点击一个batch来分享', style: TextStyle(color: DeskColors.amber, fontSize: 13)),
+                  Text(l10n.tapBatchToShare, style: const TextStyle(color: DeskColors.amber, fontSize: 13)),
                   TextButton(
                     onPressed: onShare,
                     style: TextButton.styleFrom(
@@ -388,7 +402,7 @@ class _Toolbar extends StatelessWidget {
                       minimumSize: const Size(44, 36),
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                     ),
-                    child: const Text('取消'),
+                    child: Text(l10n.cancel),
                   ),
                 ],
               ),
@@ -410,7 +424,7 @@ class _Toolbar extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    controller.scanLabel,
+                    controller.localizedScanLabel(l10n),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: DeskColors.muted, fontSize: 12),
@@ -418,21 +432,21 @@ class _Toolbar extends StatelessWidget {
                 ],
               ),
             ),
-          if (!controller.loading && controller.sourceLabel.isNotEmpty)
+          if (!controller.loading && sourceText.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6, right: 8),
               child: Text(
-                controller.sourceLabel,
+                sourceText,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: DeskColors.muted, fontSize: 12),
               ),
             ),
-          if (controller.error != null)
+          if (errorText != null)
             Padding(
               padding: const EdgeInsets.only(top: 4, right: 8),
               child: Text(
-                controller.error!,
+                errorText,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Color(0xFFE07A62), fontSize: 12, height: 1.35),
@@ -446,21 +460,21 @@ class _Toolbar extends StatelessWidget {
                 for (final range in QuickRange.values)
                   _Chip(
                     label: switch (range) {
-                      QuickRange.all => '全部',
-                      QuickRange.days7 => '近 7 天',
-                      QuickRange.days30 => '近 30 天',
-                      QuickRange.thisYear => '今年',
+                      QuickRange.all => l10n.rangeAll,
+                      QuickRange.days7 => l10n.rangeDays7,
+                      QuickRange.days30 => l10n.rangeDays30,
+                      QuickRange.thisYear => l10n.rangeThisYear,
                     },
                     selected: controller.quickRange == range,
                     onTap: () => controller.setQuickRange(range),
                   ),
                 _Chip(
-                  label: '照片',
+                  label: l10n.kindPhotos,
                   selected: controller.kind == MediaKind.image,
                   onTap: () => controller.setKind(controller.kind == MediaKind.image ? null : MediaKind.image),
                 ),
                 _Chip(
-                  label: '视频',
+                  label: l10n.kindVideos,
                   selected: controller.kind == MediaKind.video,
                   onTap: () => controller.setKind(controller.kind == MediaKind.video ? null : MediaKind.video),
                 ),
@@ -480,10 +494,11 @@ class _ImportYearsMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final years = controller.importYears;
-    final label = years <= 0 ? '导入全部' : '最近 $years 年';
+    final label = years <= 0 ? l10n.importAllYears : l10n.importRecentYears(years);
     return PopupMenuButton<int>(
-      tooltip: '相册很大时，只导入最近几年会快很多',
+      tooltip: l10n.importYearsTooltip,
       initialValue: years,
       color: DeskColors.raised,
       onSelected: controller.setImportYears,
@@ -491,7 +506,7 @@ class _ImportYearsMenu extends StatelessWidget {
         for (final value in const [0, 1, 2, 3, 5])
           PopupMenuItem<int>(
             value: value,
-            child: Text(value == 0 ? '全部' : '最近 $value 年'),
+            child: Text(value == 0 ? l10n.allYearsOption : l10n.recentYearsOption(value)),
           ),
         ],
       child: Padding(

@@ -52,7 +52,7 @@ class PlatformImageLoader implements ImageLoader {
     try {
       final bookmark = await _bookmarks.bookmark(directory);
       if (bookmark.trim().isEmpty) {
-        throw const LibraryException('没有拿到可以保存的授权。');
+        throw const LibraryException('没有拿到可以保存的授权。', code: LibraryErrorCode.noBookmarkAuth);
       }
       await prefs.setString(bookmarkPrefsKey, bookmark);
     } catch (_) {
@@ -100,12 +100,12 @@ class PlatformImageLoader implements ImageLoader {
     } catch (error) {
       _lastAccessError = null;
       if (error is LibraryException) rethrow;
-      throw const LibraryException('上次选的文件夹已经失效。请点「来源」再选一次。');
+      throw const LibraryException('上次选的文件夹已经失效。请点「来源」再选一次。', code: LibraryErrorCode.macFolderInvalid);
     }
     if (_scoped == null) {
       final failure = _lastAccessError;
       _lastAccessError = null;
-      throw failure ?? const LibraryException('请点「来源」，在弹窗里选一个照片文件夹。');
+      throw failure ?? const LibraryException('请点「来源」，在弹窗里选一个照片文件夹。', code: LibraryErrorCode.macPickFolder);
     }
     _lastAccessError = null;
     return _library.load(filter: filter, refresh: refresh, onBatch: onBatch, onProgress: onProgress);
@@ -159,7 +159,7 @@ class PlatformImageLoader implements ImageLoader {
       await _releaseScope();
       final failure = error is LibraryException
           ? error
-          : const LibraryException('上次选的文件夹已经失效。请点「来源」再选一次。');
+          : const LibraryException('上次选的文件夹已经失效。请点「来源」再选一次。', code: LibraryErrorCode.macFolderInvalid);
       _lastAccessError = failure;
       throw failure;
     }
@@ -169,7 +169,7 @@ class PlatformImageLoader implements ImageLoader {
     await _releaseScope();
     final started = await _bookmarks.startAccessingSecurityScopedResource(directory);
     if (requireStart && !started) {
-      throw const LibraryException('系统没有继续允许读取上次选的文件夹。请点「来源」再选一次。');
+      throw const LibraryException('系统没有继续允许读取上次选的文件夹。请点「来源」再选一次。', code: LibraryErrorCode.macFolderDenied);
     }
     _scoped = directory;
     _started = started;
@@ -189,5 +189,5 @@ class PlatformImageLoader implements ImageLoader {
 
 /// Never a silent default. Scanning this means the bookmark was skipped.
 Directory _noDefaultFolder() {
-  throw const LibraryException('请点「来源」，在弹窗里选一个照片文件夹。');
+  throw const LibraryException('请点「来源」，在弹窗里选一个照片文件夹。', code: LibraryErrorCode.macPickFolder);
 }

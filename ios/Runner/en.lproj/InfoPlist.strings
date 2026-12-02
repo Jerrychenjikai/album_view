@@ -1,0 +1,3 @@
+"CFBundleDisplayName" = "LightTable";
+"CFBundleName" = "LightTable";
+"NSPhotoLibraryUsageDescription" = "LightTable needs access to your photo library to display your photos and videos on the timeline.";

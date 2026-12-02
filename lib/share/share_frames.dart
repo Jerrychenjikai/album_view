@@ -133,11 +133,11 @@ void _drawIntoQuad(Canvas canvas, ui.Image source, List<Offset> opening) {
   canvas.restore();
 }
 
-void _frameCaption(Canvas canvas, double cw, double ch) {
+void _frameCaption(Canvas canvas, double cw, double ch, String watermark) {
   final size = (cw * 0.016).clamp(14.0, 28.0);
   final painter = TextPainter(
     text: TextSpan(
-      text: '光桌｜LightTable',
+      text: watermark,
       style: TextStyle(color: const Color(0xE6F3DCB0), fontSize: size, fontWeight: FontWeight.w600),
     ),
     textDirection: TextDirection.ltr,
@@ -146,7 +146,7 @@ void _frameCaption(Canvas canvas, double cw, double ch) {
   painter.paint(canvas, Offset(cw * 0.51 - painter.width / 2, ch * 0.8 - painter.height / 2));
 }
 
-Future<List<ui.Image>> _paintFrames(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style) async {
+Future<List<ui.Image>> _paintFrames(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style, String watermark) async {
   final warmed = <ui.Image>[];
   final place = _occupiedSpots(photos.length);
   for (var photoIndex = 0; photoIndex < place.length; photoIndex++) {
@@ -154,6 +154,6 @@ Future<List<ui.Image>> _paintFrames(Canvas canvas, double cw, double ch, List<ui
     warmed.add(graded);
     _drawIntoQuad(canvas, graded, _frameOpening(place[photoIndex], cw, ch));
   }
-  if (photos.isNotEmpty) _frameCaption(canvas, cw, ch);
+  if (photos.isNotEmpty) _frameCaption(canvas, cw, ch, watermark);
   return warmed;
 }

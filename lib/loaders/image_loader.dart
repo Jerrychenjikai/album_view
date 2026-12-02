@@ -1,3 +1,4 @@
+import '../l10n/app_localizations.dart';
 import '../models/media_asset.dart';
 import '../models/media_filter.dart';
 
@@ -69,9 +70,57 @@ abstract interface class ImageLoader {
   Future<void> reveal(MediaAsset asset);
 }
 
+enum LibraryErrorCode {
+  folderNotFound,
+  cannotReadFolder,
+  fileNotFound,
+  cannotRevealFinder,
+  cannotOpenFolder,
+  noBookmarkAuth,
+  macFolderInvalid,
+  macPickFolder,
+  macFolderDenied,
+  noAlbumPermission,
+  photoNotFoundInAlbum,
+  cannotOpenAlbum,
+}
+
 class LibraryException implements Exception {
   final String message;
-  const LibraryException(this.message);
+  final LibraryErrorCode? code;
+  final String? path;
+  final String? detail;
+  final bool includeMacReselectHint;
+
+  const LibraryException(
+    this.message, {
+    this.code,
+    this.path,
+    this.detail,
+    this.includeMacReselectHint = false,
+  });
+
+  String localized(AppLocalizations l10n) {
+    return switch (code) {
+      LibraryErrorCode.folderNotFound => l10n.errFolderNotFound(path ?? ''),
+      LibraryErrorCode.cannotReadFolder => l10n.errCannotReadFolder(
+          path ?? '',
+          detail ?? '',
+          includeMacReselectHint ? l10n.errMacReselectHint : '',
+        ),
+      LibraryErrorCode.fileNotFound => l10n.errFileNotFound,
+      LibraryErrorCode.cannotRevealFinder => l10n.errCannotRevealFinder,
+      LibraryErrorCode.cannotOpenFolder => l10n.errCannotOpenFolder,
+      LibraryErrorCode.noBookmarkAuth => l10n.errNoBookmarkAuth,
+      LibraryErrorCode.macFolderInvalid => l10n.errMacFolderInvalid,
+      LibraryErrorCode.macPickFolder => l10n.errMacPickFolder,
+      LibraryErrorCode.macFolderDenied => l10n.errMacFolderDenied,
+      LibraryErrorCode.noAlbumPermission => l10n.errNoAlbumPermission,
+      LibraryErrorCode.photoNotFoundInAlbum => l10n.errPhotoNotFoundInAlbum,
+      LibraryErrorCode.cannotOpenAlbum => l10n.errCannotOpenAlbum,
+      null => message,
+    };
+  }
 
   @override
   String toString() => message;

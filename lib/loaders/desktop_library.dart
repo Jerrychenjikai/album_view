@@ -64,6 +64,8 @@ class DesktopLibrary {
       throw LibraryException(
         '找不到文件夹：${root.path}\n'
         '点「来源」写一个照片文件夹，或把照片放进这个目录。',
+        code: LibraryErrorCode.folderNotFound,
+        path: root.path,
       );
     }
     final rootPath = root.absolute.path;
@@ -143,7 +145,13 @@ class DesktopLibrary {
       if (directory.path == root.path) {
         final detail = error.osError?.message ?? error.message;
         final hint = Platform.isMacOS ? ' 请点「来源」，在系统弹窗里重新选一次。' : '';
-        throw LibraryException('无法读取文件夹：${directory.path} $detail$hint');
+        throw LibraryException(
+          '无法读取文件夹：${directory.path} $detail$hint',
+          code: LibraryErrorCode.cannotReadFolder,
+          path: directory.path,
+          detail: detail,
+          includeMacReselectHint: Platform.isMacOS,
+        );
       }
       return;
     }
@@ -280,17 +288,23 @@ class DesktopLibrary {
 
   Future<void> reveal(MediaAsset asset) async {
     final file = File(asset.filePath);
-    if (!await file.exists()) throw const LibraryException('找不到这个文件');
+    if (!await file.exists()) {
+      throw const LibraryException('找不到这个文件', code: LibraryErrorCode.fileNotFound);
+    }
     if (Platform.isWindows) {
       await Process.run('explorer.exe', ['/select,${file.path}']);
       return;
     }
     if (Platform.isMacOS) {
       final result = await Process.run('open', ['-R', file.path]);
-      if (result.exitCode != 0) throw const LibraryException('无法在访达中显示');
+      if (result.exitCode != 0) {
+        throw const LibraryException('无法在访达中显示', code: LibraryErrorCode.cannotRevealFinder);
+      }
       return;
     }
     final result = await Process.run('xdg-open', [file.parent.path]);
-    if (result.exitCode != 0) throw const LibraryException('无法打开所在文件夹');
+    if (result.exitCode != 0) {
+      throw const LibraryException('无法打开所在文件夹', code: LibraryErrorCode.cannotOpenFolder);
+    }
   }
 }

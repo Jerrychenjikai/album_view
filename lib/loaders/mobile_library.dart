@@ -36,7 +36,10 @@ class MobileLibrary {
           )
         : await PhotoManager.requestPermissionExtend();
     if (!_hasAccess(permission)) {
-      throw const LibraryException('没有相册访问权限。请在系统设置中允许读取照片和视频，然后点「读取」。');
+      throw const LibraryException(
+        '没有相册访问权限。请在系统设置中允许读取照片和视频，然后点「读取」。',
+        code: LibraryErrorCode.noAlbumPermission,
+      );
     }
 
     final option = FilterOptionGroup(
@@ -268,7 +271,9 @@ class MobileLibrary {
     final entity = await AssetEntity.fromId(asset.id);
     if (Platform.isAndroid) {
       final url = await entity?.getMediaUrl();
-      if (url == null || url.isEmpty) throw const LibraryException('相册里找不到这张照片');
+      if (url == null || url.isEmpty) {
+        throw const LibraryException('相册里找不到这张照片', code: LibraryErrorCode.photoNotFoundInAlbum);
+      }
       final mime = entity?.mimeType ?? (asset.kind == MediaKind.video ? 'video/*' : 'image/*');
       await AndroidIntent(
         action: 'action_view',
@@ -278,12 +283,14 @@ class MobileLibrary {
       ).launch();
       return;
     }
-    if (entity == null) throw const LibraryException('相册里找不到这张照片');
+    if (entity == null) {
+      throw const LibraryException('相册里找不到这张照片', code: LibraryErrorCode.photoNotFoundInAlbum);
+    }
     final opened = await launchUrl(
       Uri.parse('photos-redirect://'),
       mode: LaunchMode.externalApplication,
     );
-    if (!opened) throw const LibraryException('打不开相册');
+    if (!opened) throw const LibraryException('打不开相册', code: LibraryErrorCode.cannotOpenAlbum);
   }
 }
 

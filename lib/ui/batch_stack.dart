@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/holiday.dart';
 import '../models/media_asset.dart';
 import '../models/media_batch.dart';
@@ -52,8 +53,10 @@ class BatchStack extends StatelessWidget {
                 asset: items[layers[i]],
                 depthFromTop: layers.length - 1 - i,
                 baseRotation: batch.rotation,
-                caption: _caption(batch),
-                city: batch.dominantCity,
+                caption: _caption(batch, context),
+                city: batch.dominantCity == null
+                    ? null
+                    : localizeCityName(batch.dominantCity!, Localizations.localeOf(context).languageCode),
                 showCaption: layers[i] == top,
                 holiday: layers[i] == top ? holiday : null,
                 seed: '${batch.id}-batch',
@@ -64,9 +67,19 @@ class BatchStack extends StatelessWidget {
     );
   }
 
-  String _caption(MediaBatch batch) {
+  String _caption(MediaBatch batch, BuildContext context) {
+    final locale = Localizations.localeOf(context);
     final count = batch.items.length;
-    final label = batch.label.isEmpty ? '${batch.day.month}月${batch.day.day}日' : batch.label;
+    final String label;
+    if (resolution != null && batch.items.isNotEmpty) {
+      label = bucketFor(batch.items.first.createdAt.toLocal(), resolution!, locale: locale).label;
+    } else if (batch.label.isNotEmpty && locale.languageCode == 'zh') {
+      label = batch.label;
+    } else {
+      label = locale.languageCode == 'zh'
+          ? '${batch.day.month}月${batch.day.day}日'
+          : enMonthDay(batch.day);
+    }
     if (count <= 1) return label;
     return '$label · $count';
   }
@@ -214,7 +227,9 @@ class _Preview extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               color: const Color(0xCC1C1814),
               child: Text(
-                asset.durationLabel.isEmpty ? '视频' : asset.durationLabel,
+                asset.durationLabel.isEmpty
+                    ? (Localizations.of<AppLocalizations>(context, AppLocalizations)?.videoBadge ?? 'Video')
+                    : asset.durationLabel,
                 style: const TextStyle(color: DeskColors.paper, fontSize: 10, letterSpacing: 0.4),
               ),
             ),

@@ -1,3 +1,6 @@
+import 'dart:ui' show Locale;
+
+import '../l10n/app_localizations.dart';
 import '../models/media_asset.dart';
 import 'timeline_metrics.dart';
 import 'day_number.dart';
@@ -36,6 +39,21 @@ class TimeResolution {
       days: 365.2425 * span,
       step: span,
     );
+  }
+
+  String localizedScaleLabel(AppLocalizations l10n) {
+    return switch (unit) {
+      TimeUnit.hour => l10n.byHour,
+      TimeUnit.hours => l10n.byHours(step),
+      TimeUnit.day => l10n.byDay,
+      TimeUnit.days => l10n.byDays(step),
+      TimeUnit.week => l10n.byWeek,
+      TimeUnit.weeks => l10n.byWeeks((step / 7).round()),
+      TimeUnit.month => l10n.byMonth,
+      TimeUnit.months => l10n.byMonths(step),
+      TimeUnit.year => l10n.byYear,
+      TimeUnit.years => l10n.byYears(step),
+    };
   }
 }
 
@@ -176,8 +194,17 @@ DateTime dateFromTimeDays(double days) {
   return DateTime.utc(1970).add(Duration(microseconds: micros));
 }
 
-TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
+const List<String> _enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+String enMonthName(int month) => _enMonths[(month - 1).clamp(0, 11)];
+
+String enMonthDay(DateTime t) => '${enMonthName(t.month)} ${t.day}';
+
+bool _isZh(Locale? locale) => locale == null || locale.languageCode == 'zh';
+
+TimeBucket bucketFor(DateTime time, TimeResolution resolution, {Locale? locale}) {
   final t = time;
+  final zh = _isZh(locale);
   switch (resolution.unit) {
     case TimeUnit.hour:
     case TimeUnit.hours:
@@ -187,9 +214,14 @@ TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
       final end = start.add(Duration(hours: step));
       final endHour = (startHour + step) % 24;
       final endLabel = endHour == 0 ? '24' : _two(endHour);
+      final label = zh
+          ? (step == 1 ? '${t.month}月${t.day}日 ${_two(startHour)}:00' : '${t.day}日 ${_two(startHour)}–$endLabel')
+          : (step == 1
+              ? '${enMonthDay(t)} ${_two(startHour)}:00'
+              : '${enMonthDay(t)} ${_two(startHour)}–$endLabel');
       return TimeBucket(
         id: step == 1 ? '${_stamp(start)}T${_two(startHour)}' : '${_stamp(start)}T${_two(startHour)}x$step',
-        label: step == 1 ? '${t.month}月${t.day}日 ${_two(startHour)}:00' : '${t.day}日 ${_two(startHour)}–$endLabel',
+        label: label,
         centerDays: (timeDays(start) + timeDays(end)) / 2,
         start: start,
         end: end,
@@ -199,7 +231,7 @@ TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
       final end = start.add(const Duration(days: 1));
       return TimeBucket(
         id: _stamp(start),
-        label: '${t.month}月${t.day}日',
+        label: zh ? '${t.month}月${t.day}日' : enMonthDay(t),
         centerDays: timeDays(start) + 0.5,
         start: start,
         end: end,
@@ -213,9 +245,14 @@ TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
       final last = dateFromDayNumber(startN + step - 1);
       final start = DateTime(startD.year, startD.month, startD.day);
       final end = DateTime(endD.year, endD.month, endD.day);
+      final label = zh
+          ? '${start.month}月${start.day}日–${last.month}月${last.day}日'
+          : (start.month == last.month
+              ? '${enMonthName(start.month)} ${start.day}–${last.day}'
+              : '${enMonthDay(start)}–${enMonthDay(last)}');
       return TimeBucket(
         id: 'd$step:${_stamp(start)}',
-        label: '${start.month}月${start.day}日–${last.month}月${last.day}日',
+        label: label,
         centerDays: startN + step / 2,
         start: start,
         end: end,
@@ -232,9 +269,14 @@ TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
       final last = dateFromDayNumber(startN + step - 1);
       final start = DateTime(startD.year, startD.month, startD.day);
       final end = DateTime(endD.year, endD.month, endD.day);
+      final label = zh
+          ? '${start.month}月${start.day}日–${last.month}月${last.day}日'
+          : (start.month == last.month
+              ? '${enMonthName(start.month)} ${start.day}–${last.day}'
+              : '${enMonthDay(start)}–${enMonthDay(last)}');
       return TimeBucket(
         id: step == 7 ? _stamp(start) : 'w$step:${_stamp(start)}',
-        label: '${start.month}月${start.day}日–${last.month}月${last.day}日',
+        label: label,
         centerDays: startN + step / 2,
         start: start,
         end: end,
@@ -251,11 +293,17 @@ TimeBucket bucketFor(DateTime time, TimeResolution resolution) {
       final endIndex = sm + step - 1;
       final ey = sy + endIndex ~/ 12;
       final em = _mod(endIndex, 12);
-      final label = step == 1
-          ? '${t.year}年${t.month}月'
-          : ey == sy
-              ? '$sy年${sm + 1}–${em + 1}月'
-              : '$sy年${sm + 1}月–$ey年${em + 1}月';
+      final label = zh
+          ? (step == 1
+              ? '${t.year}年${t.month}月'
+              : ey == sy
+                  ? '$sy年${sm + 1}–${em + 1}月'
+                  : '$sy年${sm + 1}月–$ey年${em + 1}月')
+          : (step == 1
+              ? '${enMonthName(t.month)} ${t.year}'
+              : ey == sy
+                  ? '${enMonthName(sm + 1)}–${enMonthName(em + 1)} $sy'
+                  : '${enMonthName(sm + 1)} $sy–${enMonthName(em + 1)} $ey');
       return TimeBucket(
         id: step == 1 ? '$sy-${_two(sm + 1)}' : 'm$step:$sy-${_two(sm + 1)}',
         label: label,
@@ -301,17 +349,19 @@ RulerGeometry rulerFor({
   required double pixelsPerDay,
   required double startDays,
   required double endDays,
+  Locale? locale,
 }) {
+  final zh = _isZh(locale);
   final ppd = pixelsPerDay <= 0 ? 1.0 : pixelsPerDay;
   final lo = startDays < endDays ? startDays : endDays;
   final hi = startDays < endDays ? endDays : startDays;
   final hourPx = ppd / 24;
-  if (hourPx >= 52) return _hours(lo, hi, 1, ppd);
-  if (hourPx * 3 >= 52) return _hours(lo, hi, 3, ppd);
-  if (hourPx * 6 >= 52) return _hours(lo, hi, 6, ppd);
-  if (ppd >= 48) return _days(lo, hi, ppd);
-  if (ppd * 7 >= 56) return _weeks(lo, hi);
-  if (ppd * 30 >= 56) return _months(lo, hi, ppd);
+  if (hourPx >= 52) return _hours(lo, hi, 1, ppd, zh: zh);
+  if (hourPx * 3 >= 52) return _hours(lo, hi, 3, ppd, zh: zh);
+  if (hourPx * 6 >= 52) return _hours(lo, hi, 6, ppd, zh: zh);
+  if (ppd >= 48) return _days(lo, hi, ppd, zh: zh);
+  if (ppd * 7 >= 56) return _weeks(lo, hi, zh: zh);
+  if (ppd * 30 >= 56) return _months(lo, hi, ppd, zh: zh);
   if (ppd * 365.2425 >= 64) return _years(lo, hi, 1);
   var span = 3;
   while (ppd * 365.2425 * span < 72 && span < 600) {
@@ -320,7 +370,7 @@ RulerGeometry rulerFor({
   return _years(lo, hi, span);
 }
 
-RulerGeometry _hours(double lo, double hi, int step, double ppd) {
+RulerGeometry _hours(double lo, double hi, int step, double ppd, {bool zh = true}) {
   final ticks = <RulerTick>[];
   final origin = dateFromTimeDays(lo);
   var hour = DateTime.utc(origin.year, origin.month, origin.day, origin.hour);
@@ -337,7 +387,7 @@ RulerGeometry _hours(double lo, double hi, int step, double ppd) {
     final midnight = hour.hour == 0;
     ticks.add(RulerTick(
       timeDays(hour),
-      midnight ? '${hour.month}月${hour.day}日' : _two(hour.hour),
+      midnight ? (zh ? '${hour.month}月${hour.day}日' : enMonthDay(hour)) : _two(hour.hour),
       major: midnight,
     ));
     final next = hour.add(Duration(hours: step));
@@ -347,7 +397,7 @@ RulerGeometry _hours(double lo, double hi, int step, double ppd) {
   return RulerGeometry(ticks, _monthBands(lo, hi, ppd));
 }
 
-RulerGeometry _days(double lo, double hi, double ppd) {
+RulerGeometry _days(double lo, double hi, double ppd, {bool zh = true}) {
   final ticks = <RulerTick>[];
   var day = DateTime.utc(dateFromTimeDays(lo).year, dateFromTimeDays(lo).month, dateFromTimeDays(lo).day);
   day = day.subtract(const Duration(days: 1));
@@ -360,7 +410,11 @@ RulerGeometry _days(double lo, double hi, double ppd) {
     final show = month || ppd >= 90 || (ppd >= 56 && (day.day == 5 || day.day == 10 || day.day == 15 || day.day == 20 || day.day == 25));
     ticks.add(RulerTick(
       days,
-      show ? (month ? '${day.year}  ${day.month}月' : '${day.day}') : '',
+      show
+          ? (month
+              ? (zh ? '${day.year}  ${day.month}月' : '${day.year}  ${enMonthName(day.month)}')
+              : '${day.day}')
+          : '',
       major: month,
     ));
     day = day.add(const Duration(days: 1));
@@ -368,7 +422,7 @@ RulerGeometry _days(double lo, double hi, double ppd) {
   return RulerGeometry(ticks, _monthBands(lo, hi, ppd));
 }
 
-RulerGeometry _weeks(double lo, double hi) {
+RulerGeometry _weeks(double lo, double hi, {bool zh = true}) {
   final ticks = <RulerTick>[];
   final first = dateFromTimeDays(lo);
   final weekday = first.weekday;
@@ -380,7 +434,9 @@ RulerGeometry _weeks(double lo, double hi) {
     final month = monday.day <= 7;
     ticks.add(RulerTick(
       timeDays(monday),
-      month ? '${monday.year}  ${monday.month}月' : '${monday.month}/${monday.day}',
+      month
+          ? (zh ? '${monday.year}  ${monday.month}月' : '${monday.year}  ${enMonthName(monday.month)}')
+          : '${monday.month}/${monday.day}',
       major: month,
     ));
     monday = monday.add(const Duration(days: 7));
@@ -388,7 +444,7 @@ RulerGeometry _weeks(double lo, double hi) {
   return RulerGeometry(ticks, _yearBands(lo, hi));
 }
 
-RulerGeometry _months(double lo, double hi, double ppd) {
+RulerGeometry _months(double lo, double hi, double ppd, {bool zh = true}) {
   final ticks = <RulerTick>[];
   final first = dateFromTimeDays(lo);
   var cursor = DateTime.utc(first.year, first.month - 1, 1);
@@ -399,7 +455,9 @@ RulerGeometry _months(double lo, double hi, double ppd) {
     final january = cursor.month == 1;
     ticks.add(RulerTick(
       timeDays(cursor),
-      january || ppd * 30 >= 88 ? (january ? '${cursor.year}' : '${cursor.month}月') : '',
+      january || ppd * 30 >= 88
+          ? (january ? '${cursor.year}' : (zh ? '${cursor.month}月' : enMonthName(cursor.month)))
+          : '',
       major: january,
     ));
     cursor = DateTime.utc(cursor.year, cursor.month + 1, 1);

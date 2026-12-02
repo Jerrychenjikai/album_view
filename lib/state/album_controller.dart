@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../l10n/app_localizations.dart';
 import '../loaders/image_loader.dart';
 import '../models/media_asset.dart';
 import '../models/media_batch.dart';
@@ -43,6 +44,7 @@ class AlbumController extends ChangeNotifier {
   int scanTotal = 0;
   bool scanCounting = false;
   String? error;
+  Object? rawError;
   String sourceLabel = '';
   double viewWidth = 0;
   double trackExtent = 0;
@@ -64,6 +66,35 @@ class AlbumController extends ChangeNotifier {
 
   /// Batches stay closed until the folder walk finishes.
   bool get canOpenBatches => !loading;
+
+  String? localizedError(AppLocalizations l10n) {
+    final raw = rawError;
+    if (raw is LibraryException) return raw.localized(l10n);
+    return error;
+  }
+
+  String localizedSourceLabel(AppLocalizations l10n) {
+    if (sourceLabel == '系统相册') return l10n.systemAlbum;
+    if (sourceLabel.endsWith('（默认）')) {
+      return '${sourceLabel.substring(0, sourceLabel.length - 4)}${l10n.defaultSourceSuffix}';
+    }
+    return sourceLabel;
+  }
+
+  String localizedScanLabel(AppLocalizations l10n) {
+    if (!loading) return '';
+    final source = localizedSourceLabel(l10n);
+    final place = source.isEmpty ? '' : ' · $source';
+    if (scanCounting) {
+      final head = scanDone <= 0 ? l10n.scanCountingStart : l10n.scanCountingFiles(scanDone);
+      return '$head$place';
+    }
+    if (scanTotal <= 0) {
+      final head = scanDone <= 0 ? l10n.scanLoadingStart : l10n.scanLoadingFound(scanDone);
+      return '$head$place';
+    }
+    return l10n.scanLoadingProgress(scanDone, scanTotal);
+  }
 
   String get scanLabel {
     if (!loading) return '';
@@ -131,6 +162,7 @@ class AlbumController extends ChangeNotifier {
     scanTotal = 0;
     scanCounting = true;
     error = null;
+    rawError = null;
     master = const [];
     _scanBuffer.clear();
     _zoomIdle?.cancel();
@@ -186,6 +218,7 @@ class AlbumController extends ChangeNotifier {
       _scanBuffer.clear();
       master = const [];
       this.error = error.toString();
+      rawError = error;
       introPhase = IntroPhase.done;
       pendingGlide = false;
     } finally {

@@ -6,10 +6,15 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>zh-Hans</string>
+	</array>
 	<key>CFBundleDisplayName</key>
-	<string>光桌</string>
+	<string>LightTable</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>需要您的同意才能访问相册选择图片</string>
+	<string>LightTable needs access to your photo library to display your photos and videos on the timeline.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

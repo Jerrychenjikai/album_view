@@ -13,11 +13,11 @@ void _pin(Canvas canvas, Color color, double pw, double ph) {
   canvas.restore();
 }
 
-void _watermark(Canvas canvas, double y, double width, Color color) {
+void _watermark(Canvas canvas, double y, double width, Color color, String watermark) {
   final size = (width * 0.062).clamp(10.0, 28.0);
   final painter = TextPainter(
     text: TextSpan(
-      text: '光桌｜LightTable',
+      text: watermark,
       style: TextStyle(color: color, fontSize: size, fontWeight: FontWeight.w600),
     ),
     textDirection: TextDirection.ltr,
@@ -37,6 +37,7 @@ void _paintPolaroid(
   bool mark,
   bool castShadow,
   ui.Image? grain,
+  String watermark,
 ) {
   final pad = pw * style.pad;
   final bottom = ph * style.foot;
@@ -80,7 +81,7 @@ void _paintPolaroid(
   );
   canvas.restore();
   if (mark) {
-    _watermark(canvas, window.bottom + (frame.bottom - window.bottom) / 2, pw * 0.9, style.ink);
+    _watermark(canvas, window.bottom + (frame.bottom - window.bottom) / 2, pw * 0.9, style.ink, watermark);
   }
   if (style.grain > 0) {
     canvas.drawRect(
@@ -143,6 +144,7 @@ Future<void> _polaroid(
   _Style style,
   Color? pin,
   ui.Image? grain,
+  String watermark,
 ) async {
   final pw = slot.w * cw;
   final ph = pw * 1.22;
@@ -152,7 +154,7 @@ Future<void> _polaroid(
     final recorder = ui.PictureRecorder();
     final local = Canvas(recorder);
     local.translate(width / 2, height / 2);
-    _paintPolaroid(local, pw, ph, photo, style, pin, slot.mark, false, grain);
+    _paintPolaroid(local, pw, ph, photo, style, pin, slot.mark, false, grain, watermark);
     final picture = recorder.endRecording();
     final raster = await picture.toImage(width, height);
     picture.dispose();
@@ -167,7 +169,7 @@ Future<void> _polaroid(
   canvas.save();
   canvas.translate(slot.x * cw, slot.y * ch);
   canvas.rotate(slot.rot);
-  _paintPolaroid(canvas, pw, ph, photo, style, pin, slot.mark, true, grain);
+  _paintPolaroid(canvas, pw, ph, photo, style, pin, slot.mark, true, grain, watermark);
   canvas.restore();
 }
 
@@ -178,6 +180,7 @@ Future<void> _paintPrints(
   List<ui.Image> photos,
   _Style style,
   ui.Image? grain,
+  String watermark,
 ) async {
   final slots = style.layouts[photos.length - 1];
   final order = photos.length == 3 ? [0, 2, 1] : List<int>.generate(photos.length, (index) => index);
@@ -191,6 +194,7 @@ Future<void> _paintPrints(
       style,
       style.pins ? _pins[index % _pins.length] : null,
       grain,
+      watermark,
     );
   }
 }

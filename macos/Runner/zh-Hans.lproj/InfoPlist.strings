@@ -1,0 +1,5 @@
+"CFBundleDisplayName" = "光桌";
+"CFBundleName" = "光桌";
+"NSPhotoLibraryUsageDescription" = "需要您的同意才能访问相册选择图片";
+"NSCameraUsageDescription" = "需要相机来拍摄照片";
+"NSLocationWhenInUseUsageDescription" = "需要位置信息以展示照片的拍摄地点";

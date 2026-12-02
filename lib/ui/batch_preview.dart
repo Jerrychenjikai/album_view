@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/holiday.dart';
 import '../models/media_asset.dart';
 import '../theme/app_theme.dart';
@@ -34,7 +35,7 @@ class BatchPreview extends StatefulWidget {
     this.originGlobal,
     this.resolveOriginal,
     this.onReveal,
-    this.locateLabel = '在文件夹中显示',
+    this.locateLabel = 'Show in Folder',
     this.onFocusPage,
   });
 
@@ -475,8 +476,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           opacity: t,
                           child: Text(
                             _zoomId == null
-                                ? '点一张看原图    长按或右键翻面    点空白返回'
-                                : '拖动移动    双指或滚轮缩放    点周围返回',
+                                ? AppLocalizations.of(context).previewHintGrid
+                                : AppLocalizations.of(context).previewHintZoom,
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: DeskColors.muted, fontSize: 12),
                           ),
@@ -556,7 +557,11 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final local = asset.createdAt.toLocal();
     final hh = local.hour.toString().padLeft(2, '0');
     final mm = local.minute.toString().padLeft(2, '0');
-    return '${local.month}月${local.day}日  $hh:$mm';
+    final locale = Localizations.localeOf(context);
+    if (locale.languageCode == 'zh') {
+      return '${local.month}月${local.day}日  $hh:$mm';
+    }
+    return '${enMonthDay(local)}  $hh:$mm';
   }
 
   String? _hitCard(Offset global) {
@@ -904,7 +909,9 @@ class _Face extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               color: const Color(0xCC1C1814),
                               child: Text(
-                                asset.durationLabel.isEmpty ? '视频' : asset.durationLabel,
+                                asset.durationLabel.isEmpty
+                                    ? AppLocalizations.of(context).videoBadge
+                                    : asset.durationLabel,
                                 style: const TextStyle(color: DeskColors.paper, fontSize: 11),
                               ),
                             ),
@@ -957,17 +964,23 @@ class _Back extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final locale = Localizations.localeOf(context);
     final local = asset.createdAt.toLocal();
-    final stamp =
-        '${local.year}年${local.month}月${local.day}日  ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final stamp = locale.languageCode == 'zh'
+        ? '${local.year}年${local.month}月${local.day}日  $hh:$mm'
+        : '${enMonthDay(local)}, ${local.year}  $hh:$mm';
     final lines = <String>[
       stamp,
-      if (asset.kind == MediaKind.video) '视频  ${asset.durationLabel.isEmpty ? '' : asset.durationLabel}'.trim(),
-      asset.camera.bodyLabel,
-      asset.camera.lensLabel,
-      asset.camera.exposureLabel,
-      asset.resolutionLabel,
-      asset.gps?.label ?? '没有位置',
+      if (asset.kind == MediaKind.video)
+        (asset.durationLabel.isEmpty ? l10n.videoBadge : l10n.videoDuration(asset.durationLabel)).trim(),
+      asset.camera.bodyLabelOr(l10n.unknownCameraBody),
+      asset.camera.lensLabelOr(l10n.unknownLens),
+      asset.camera.exposureLabelOr(l10n.noExposureInfo),
+      asset.resolutionLabelOr(l10n.unknown),
+      asset.gps?.localizedLabel(locale.languageCode) ?? l10n.noLocation,
       asset.fileName,
     ];
     return DecoratedBox(

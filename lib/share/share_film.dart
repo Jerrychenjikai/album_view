@@ -82,6 +82,7 @@ void _filmStrip(
   bool partial,
   double phase,
   double angle,
+  String watermark,
 ) {
   final rebate = stripW * 0.15;
   final frameW = stripW - rebate * 2;
@@ -173,7 +174,7 @@ void _filmStrip(
   if (!partial && count > 0) {
     final painter = TextPainter(
       text: TextSpan(
-        text: '光桌｜LightTable',
+        text: watermark,
         style: TextStyle(color: const Color(0xE6E6D3B0), fontSize: math.max(13, gap * 0.42), fontWeight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
@@ -184,11 +185,11 @@ void _filmStrip(
   canvas.restore();
 }
 
-Future<void> _paintFilm(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style) async {
+Future<void> _paintFilm(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style, String watermark) async {
   final grain = await _grainImage();
   final stripW = cw * 0.4;
   canvas.drawRect(Rect.fromLTWH(0, 0, cw, ch), Paint()..color = _filmPaper);
-  _filmStrip(canvas, cw, ch, -stripW * 0.62, stripW, photos, style, grain, true, 0.46, -0.11);
-  _filmStrip(canvas, cw, ch, cw - stripW * 0.38, stripW, photos, style, grain, true, -0.22, 0.13);
-  _filmStrip(canvas, cw, ch, (cw - stripW) / 2, stripW, photos, style, grain, false, 0, 0.055);
+  _filmStrip(canvas, cw, ch, -stripW * 0.62, stripW, photos, style, grain, true, 0.46, -0.11, watermark);
+  _filmStrip(canvas, cw, ch, cw - stripW * 0.38, stripW, photos, style, grain, true, -0.22, 0.13, watermark);
+  _filmStrip(canvas, cw, ch, (cw - stripW) / 2, stripW, photos, style, grain, false, 0, 0.055, watermark);
 }

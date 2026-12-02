@@ -44,34 +44,40 @@ class CameraInfo {
       iso == null &&
       exposureSeconds == null;
 
-  String get bodyLabel {
+  String get bodyLabel => bodyLabelOr('未知机身');
+
+  String bodyLabelOr(String fallback) {
     final parts = <String>[
       if (make != null && make!.trim().isNotEmpty) make!.trim(),
       if (model != null && model!.trim().isNotEmpty) model!.trim(),
     ];
-    if (parts.isEmpty) return '未知机身';
+    if (parts.isEmpty) return fallback;
     if (parts.length == 2 && parts[1].toLowerCase().startsWith(parts[0].toLowerCase())) {
       return parts[1];
     }
     return parts.join(' ');
   }
 
-  String get lensLabel {
+  String get lensLabel => lensLabelOr('未知镜头');
+
+  String lensLabelOr(String fallback) {
     final lens = lensModel?.trim();
     if (lens != null && lens.isNotEmpty) return lens;
     final makeOnly = lensMake?.trim();
     if (makeOnly != null && makeOnly.isNotEmpty) return makeOnly;
-    return '未知镜头';
+    return fallback;
   }
 
-  String get exposureLabel {
+  String get exposureLabel => exposureLabelOr('无曝光信息');
+
+  String exposureLabelOr(String fallback) {
     final bits = <String>[
       if (focalLengthMm != null) '${_trimNum(focalLengthMm!)} mm',
       if (aperture != null) 'f/${_trimNum(aperture!)}',
       if (exposureSeconds != null) _shutter(exposureSeconds!),
       if (iso != null) 'ISO $iso',
     ];
-    return bits.isEmpty ? '无曝光信息' : bits.join('  ·  ');
+    return bits.isEmpty ? fallback : bits.join('  ·  ');
   }
 
   Map<String, Object?> toJson() => {
@@ -131,9 +137,11 @@ class GpsInfo {
     this.city,
   });
 
-  String get label {
+  String get label => localizedLabel('zh');
+
+  String localizedLabel(String languageCode) {
     final named = cityName;
-    if (named != null) return named;
+    if (named != null) return localizeCityName(named, languageCode);
     final lat = latitude.toStringAsFixed(5);
     final lng = longitude.toStringAsFixed(5);
     if (altitude == null) return '$lat, $lng';
@@ -211,6 +219,29 @@ const List<({String name, double lat, double lng})> _knownCities = [
   (name: '伦敦', lat: 51.5074, lng: -0.1278),
   (name: '巴黎', lat: 48.8566, lng: 2.3522),
 ];
+
+const Map<String, String> _cityEnNames = {
+  '多伦多': 'Toronto',
+  '密西沙加': 'Mississauga',
+  '纽马克特': 'Newmarket',
+  '巴里': 'Barrie',
+  '彼得伯勒': 'Peterborough',
+  '金斯顿': 'Kingston',
+  '渥太华': 'Ottawa',
+  '蒙特利尔': 'Montreal',
+  '温哥华': 'Vancouver',
+  '北京': 'Beijing',
+  '上海': 'Shanghai',
+  '东京': 'Tokyo',
+  '纽约': 'New York',
+  '伦敦': 'London',
+  '巴黎': 'Paris',
+};
+
+String localizeCityName(String city, String languageCode) {
+  if (languageCode == 'zh') return city;
+  return _cityEnNames[city] ?? city;
+}
 
 String? nearestCity(double latitude, double longitude) {
   String? best;
@@ -293,16 +324,20 @@ class MediaAsset {
   int? get orientedWidth => swapsAxes ? height : width;
   int? get orientedHeight => swapsAxes ? width : height;
 
-  String get resolutionLabel {
+  String get resolutionLabel => resolutionLabelOr('未知');
+
+  String resolutionLabelOr(String fallback) {
     final w = orientedWidth;
     final h = orientedHeight;
-    if (w == null || h == null || w <= 0 || h <= 0) return '未知';
+    if (w == null || h == null || w <= 0 || h <= 0) return fallback;
     return '$w×$h';
   }
 
-  String get fileSizeLabel {
+  String get fileSizeLabel => fileSizeLabelOr('未知');
+
+  String fileSizeLabelOr(String fallback) {
     final bytes = fileSizeBytes;
-    if (bytes == null || bytes < 0) return '未知';
+    if (bytes == null || bytes < 0) return fallback;
     if (bytes < 1024) return '$bytes B';
     if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';

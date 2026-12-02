@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/media_asset.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
@@ -138,6 +139,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
 
   Future<void> _rebuild() async {
     final ticket = ++_ticket;
+    final watermark = Localizations.of<AppLocalizations>(context, AppLocalizations)?.shareWatermark ?? 'LightTable';
     final photos = <Uint8List>[];
     for (final id in _picked) {
       MediaAsset? asset;
@@ -149,7 +151,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       if (bytes != null && bytes.isNotEmpty) photos.add(bytes);
     }
     try {
-      final jpg = await composeShareCard(photos, styleId: shareStyles[_style].id);
+      final jpg = await composeShareCard(photos, styleId: shareStyles[_style].id, watermark: watermark);
       if (!mounted || ticket != _ticket) return;
       final slide = _pendingSlide;
       _pendingSlide = 0;
@@ -166,7 +168,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       });
     } catch (_) {
       if (!mounted || ticket != _ticket) return;
-      setState(() => _note = '这张分享图没有铺好');
+      setState(() => _note = AppLocalizations.of(context).shareCardError);
     }
   }
 
@@ -176,7 +178,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         _picked.remove(asset.id);
         _note = '';
       } else if (_picked.length >= 3) {
-        _note = '最多三张';
+        _note = AppLocalizations.of(context).shareMaxThree;
         return;
       } else {
         _picked.add(asset.id);
@@ -216,14 +218,15 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       final node = _exportKey.currentContext?.findRenderObject();
       final box = node is RenderBox && node.hasSize ? node : null;
       final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+      final l10n = AppLocalizations.of(context);
       await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'image/jpeg', name: '光桌.jpg')],
-        subject: '光桌',
+        [XFile(file.path, mimeType: 'image/jpeg', name: l10n.shareFileName)],
+        subject: l10n.appTitle,
         sharePositionOrigin: origin,
       );
     } catch (_) {
       if (!mounted) return;
-      setState(() => _note = '系统没有打开分享');
+      setState(() => _note = AppLocalizations.of(context).shareSystemFailed);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -285,11 +288,11 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                             children: [
                               TextButton(
                                 onPressed: _requestClose,
-                                child: const Text('返回', style: TextStyle(color: DeskColors.paper)),
+                                child: Text(AppLocalizations.of(context).back, style: const TextStyle(color: DeskColors.paper)),
                               ),
                               Expanded(
                                 child: Text(
-                                  '${style.label} · ${_style + 1}/${shareStyles.length}',
+                                  '${style.localizedLabel(AppLocalizations.of(context))} · ${_style + 1}/${shareStyles.length}',
                                   textAlign: TextAlign.center,
                                   style: const TextStyle(color: DeskColors.muted, fontSize: 13),
                                 ),
@@ -297,7 +300,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                               TextButton(
                                 key: _exportKey,
                                 onPressed: _export,
-                                child: Text(_exporting ? '…' : '导出', style: const TextStyle(color: DeskColors.amber)),
+                                child: Text(_exporting ? '…' : AppLocalizations.of(context).export, style: const TextStyle(color: DeskColors.amber)),
                               ),
                             ],
                           ),
@@ -321,7 +324,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                             child: Text(
-                              _note.isEmpty ? '点下面的照片，最多三张 · 左右滑动换风格' : _note,
+                              _note.isEmpty ? AppLocalizations.of(context).shareHint : _note,
                               textAlign: TextAlign.center,
                               style: TextStyle(color: _note.isEmpty ? DeskColors.muted : const Color(0xFFE07A62), fontSize: 12),
                             ),
@@ -357,7 +360,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   Widget _preview(double slideT) {
     final current = _card;
     if (current == null) {
-      return const Text('正在排版…', style: TextStyle(color: DeskColors.muted));
+      return Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted));
     }
     final outgoing = _outgoing;
     if (outgoing == null || _slideDir == 0) {
