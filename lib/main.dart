@@ -40,9 +40,19 @@ class _LighttableAppState extends State<LighttableApp> {
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      localeResolutionCallback: (locale, supportedLocales) {
-        if (locale != null && locale.languageCode == 'zh' && locale.scriptCode != 'Hant') {
-          return const Locale('zh');
+      localeListResolutionCallback: (locales, supportedLocales) {
+        if (locales != null) {
+          for (final locale in locales) {
+            if (locale.languageCode == 'zh' &&
+                locale.scriptCode != 'Hant' &&
+                (locale.scriptCode == 'Hans' ||
+                    (locale.countryCode != 'TW' && locale.countryCode != 'HK' && locale.countryCode != 'MO'))) {
+              return const Locale('zh');
+            }
+            if (locale.languageCode == 'en') {
+              return const Locale('en');
+            }
+          }
         }
         return const Locale('en');
       },
