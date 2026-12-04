@@ -60,6 +60,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   double _scale = 1;
   Offset _pan = Offset.zero;
   _Pinch? _pinch;
+  bool _panZoomActive = false;
+  double _panZoomScale = 1;
   Size _view = Size.zero;
   double _offset = 0;
   double _maxOffset = 0;
@@ -382,6 +384,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
           onPointerUp: _up,
           onPointerCancel: _up,
           onPointerSignal: _signal,
+          onPointerPanZoomStart: _panZoomStart,
+          onPointerPanZoomUpdate: _panZoomUpdate,
+          onPointerPanZoomEnd: _panZoomEnd,
           child: ClipRect(
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 18 * t, sigmaY: 18 * t),
@@ -732,10 +737,56 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       });
       return;
     }
+    final delta = event.scrollDelta.dx.abs() >= event.scrollDelta.dy.abs()
+        ? event.scrollDelta.dx
+        : event.scrollDelta.dy;
+    if (delta == 0) return;
     setState(() {
-      _offset = (_offset + event.scrollDelta.dy).clamp(0.0, _maxOffset);
+      _offset = (_offset + delta).clamp(0.0, _maxOffset);
     });
     _scheduleSnap();
+  }
+
+  void _panZoomStart(PointerPanZoomStartEvent event) {
+    if (_spread.value < 0.98 || (_inBar(event.position) && _zoomId == null)) {
+      _panZoomActive = false;
+      return;
+    }
+    _panZoomActive = true;
+    _panZoomScale = 1;
+    _cancelHold();
+    _cancelSnap();
+  }
+
+  void _panZoomUpdate(PointerPanZoomUpdateEvent event) {
+    if (!_panZoomActive || _spread.value < 0.98) return;
+    if (_zoomId != null) {
+      if (!_photoReady) return;
+      var nextScale = _scale;
+      if (event.scale > 0) {
+        final factor = event.scale / _panZoomScale;
+        _panZoomScale = event.scale;
+        if ((factor - 1).abs() >= 0.0008) {
+          nextScale = (_scale * factor).clamp(1.0, 6.0);
+        }
+      }
+      setState(() {
+        _scale = nextScale <= 1.001 ? 1 : nextScale;
+        _pan = _scale <= 1.001 ? Offset.zero : _clampedPan(_pan + event.panDelta, _scale);
+      });
+      return;
+    }
+    if (event.panDelta.dx == 0) return;
+    setState(() {
+      _offset = (_offset - event.panDelta.dx).clamp(0.0, _maxOffset);
+    });
+  }
+
+  void _panZoomEnd(PointerPanZoomEndEvent event) {
+    if (!_panZoomActive) return;
+    _panZoomActive = false;
+    _panZoomScale = 1;
+    if (_zoomId == null) _snapOffset();
   }
 
   void _cancelSnap() {
