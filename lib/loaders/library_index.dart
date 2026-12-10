@@ -26,7 +26,7 @@ class LibraryIndex {
       if (!await file.exists() || await file.length() <= 0) return null;
       final text = await file.readAsString();
       final decoded = await Isolate.run(() => jsonDecode(text));
-      if (decoded is! Map || decoded['version'] != 1 || decoded['root'] != root) return null;
+      if (decoded is! Map || decoded['version'] != 2 || decoded['root'] != root) return null;
       final rawAssets = decoded['assets'];
       if (rawAssets is! List) return null;
       final assets = <MediaAsset>[];
@@ -43,7 +43,7 @@ class LibraryIndex {
 
   static Future<void> write(String root, List<MediaAsset> assets) async {
     final payload = <String, Object?>{
-      'version': 1,
+      'version': 2,
       'root': root,
       'assets': [for (final asset in assets) asset.toJson()],
     };

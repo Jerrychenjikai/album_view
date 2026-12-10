@@ -11,6 +11,7 @@ import 'media_probe.dart';
 import 'still_thumb.dart';
 import 'thumbnail_cache.dart';
 import 'library_index.dart';
+import 'macos_thumb.dart';
 import 'windows_thumb.dart';
 
 /// Shared folder scanner for macOS and Windows.
@@ -213,8 +214,7 @@ class DesktopLibrary {
     if (name.startsWith('.')) return null;
 
     final stat = await file.stat();
-    final header = await _readHead(file, 2 * 1024 * 1024);
-    final probed = await probeHeader(header, extension);
+    final probed = await probeFile(file, extension);
     final captured = probed.capturedAt ?? stat.modified;
 
     return MediaAsset(
@@ -236,18 +236,6 @@ class DesktopLibrary {
     );
   }
 
-  Future<Uint8List> _readHead(File file, int maxBytes) async {
-    final length = await file.length();
-    final take = length < maxBytes ? length : maxBytes;
-    if (take <= 0) return Uint8List(0);
-    final raf = await file.open();
-    try {
-      return await raf.read(take);
-    } finally {
-      await raf.close();
-    }
-  }
-
   Future<MediaAsset> ensureThumbnail(MediaAsset asset) async {
     if (asset.thumbnailBytes != null && asset.thumbnailBytes!.isNotEmpty) return asset;
     final cached = asset.thumbnailPath ?? await ThumbnailCache.existingPath(asset.id);
@@ -262,9 +250,12 @@ class DesktopLibrary {
     if (asset.kind == MediaKind.image) {
       jpeg = await stillThumbnail(file.path);
     }
-    // Windows has no frame grabber of its own here. The shell thumbnail is
-    // what Explorer shows for mp4/mov, and it also covers HEIC the engine
-    // cannot decode. It runs off the UI isolate.
+    // Desktop video thumbnails (and any image format the engine cannot decode):
+    // macOS uses AVAssetImageGenerator via native channel; Windows uses Explorer's
+    // IShellItemImageFactory off the UI isolate.
+    if ((jpeg == null || jpeg.isEmpty) && Platform.isMacOS) {
+      jpeg = await macosFileThumbnail(file.path);
+    }
     if ((jpeg == null || jpeg.isEmpty) && Platform.isWindows) {
       jpeg = await windowsFileThumbnail(file.path);
     }

@@ -3,16 +3,22 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/holiday.dart';
 import '../models/media_asset.dart';
 import '../theme/app_theme.dart';
-import '../timeline/day_number.dart';
 import '../timeline/time_resolution.dart';
-import 'holiday_sticker.dart';
+import 'preview/polaroid_card.dart';
+import 'preview/slice_bar.dart';
+import 'preview/video_session.dart';
+import 'preview/zoom_gesture_controller.dart';
+import 'preview/zoomed_media_view.dart';
+import 'video_playback.dart';
 
 /// Blurred light table, with one batch laid out in as many rows as the track.
 class BatchPreview extends StatefulWidget {
@@ -25,6 +31,7 @@ class BatchPreview extends StatefulWidget {
   final String locateLabel;
   final VoidCallback onClose;
   final void Function(List<MediaAsset> page)? onFocusPage;
+  final VideoPlayback Function()? videoPlaybackFactory;
 
   const BatchPreview({
     super.key,
@@ -37,6 +44,7 @@ class BatchPreview extends StatefulWidget {
     this.onReveal,
     this.locateLabel = 'Show in Folder',
     this.onFocusPage,
+    this.videoPlaybackFactory,
   });
 
   @override
@@ -51,17 +59,14 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   final GlobalKey _barKey = GlobalKey();
   final ScrollController _sliceScroll = ScrollController();
   bool _revealedNewestSlice = false;
+  int _sliceRevealTries = 0;
   String? _announcedPage;
 
   double _travel = 0;
   bool _dragged = false;
   bool _held = false;
   String? _zoomId;
-  double _scale = 1;
-  Offset _pan = Offset.zero;
-  _Pinch? _pinch;
   bool _panZoomActive = false;
-  double _panZoomScale = 1;
   Size _view = Size.zero;
   double _offset = 0;
   double _maxOffset = 0;
@@ -73,6 +78,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   String? _sliceId;
   late final AnimationController _spread;
   late final AnimationController _pop;
+  late final ZoomGestureController _zoom;
+  late final VideoSession _video;
   int _photoTicket = 0;
   bool _closing = false;
   String? _originFor;
@@ -80,8 +87,26 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   int _originTicket = 0;
   Map<String, Holiday>? _decorations;
 
+  bool get _isMobile =>
+      defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _isMacOS => defaultTargetPlatform == TargetPlatform.macOS;
+
+  bool get _isPC => !_isMobile && !_isMacOS;
+
+  bool get _photoReady => _zoomId != null && _pop.value > 0.98 && !_pop.isAnimating;
+
   Map<String, Holiday> get _decorationsMap =>
       _decorations ??= HolidayRegistry.decoratedAssetsForBatch(widget.items);
+
+  MediaAsset? get _zoomedAsset {
+    final id = _zoomId;
+    if (id == null) return null;
+    for (final item in widget.items) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
 
   @override
   void didUpdateWidget(BatchPreview oldWidget) {
@@ -95,13 +120,15 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   void initState() {
     super.initState();
     _spread = AnimationController(vsync: this, duration: const Duration(milliseconds: 560))
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
+      ..addListener(_rebuild);
     _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 340))
-      ..addListener(() {
-        if (mounted) setState(() {});
-      });
+      ..addListener(_rebuild);
+    _zoom = ZoomGestureController(vsync: this)..addListener(_rebuild);
+    _video = VideoSession(
+      resolveOriginal: widget.resolveOriginal,
+      playbackFactory: widget.videoPlaybackFactory,
+    )..addListener(_rebuild);
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -116,12 +143,21 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _hold?.cancel();
     _snapWait?.cancel();
+    _video.removeListener(_rebuild);
+    _video.dispose();
+    _zoom.removeListener(_rebuild);
+    _zoom.dispose();
     _sliceScroll.dispose();
     _spread.dispose();
     _pop.dispose();
     super.dispose();
+  }
+
+  void _rebuild() {
+    if (mounted) setState(() {});
   }
 
   GlobalKey _keyFor(String id) => _keys.putIfAbsent(id, GlobalKey.new);
@@ -159,6 +195,14 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     }
     return box.globalToLocal(global);
   }
+
+  Offset _globalToLocal(Offset global) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return global;
+    return box.globalToLocal(global);
+  }
+
+  List<Offset> _localPointerList() => _pointers.values.map(_globalToLocal).toList();
 
   bool _showCard(int index, int rows, double stride, double cardW, double offset, double width, double t) {
     final col = index ~/ rows;
@@ -212,7 +256,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
             key: _keyFor(asset.id),
             width: w,
             height: h,
-            child: _Polaroid(
+            child: PolaroidCard(
               asset: asset,
               flipped: _flipped.contains(asset.id),
               caption: _frontCaption(asset),
@@ -253,8 +297,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     widget.onFocusPage?.call(page);
   }
 
-  int _sliceRevealTries = 0;
-
   void _revealNewestSlice() {
     if (_revealedNewestSlice || !mounted) return;
     if (_sliceRevealTries >= 8) {
@@ -292,14 +334,32 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     });
   }
 
+  bool _handleKeyEvent(KeyEvent event) {
+    if (_isMobile) return false;
+    if (event.logicalKey != LogicalKeyboardKey.space) return false;
+    if (_zoomId == null || !_photoReady) return false;
+    final asset = _zoomedAsset;
+    if (asset == null || asset.kind != MediaKind.video) return false;
+    if (event is KeyRepeatEvent) return true;
+    if (event is KeyDownEvent) {
+      _video.toggleFromStart(asset);
+      return true;
+    }
+    return false;
+  }
+
   void _openPhoto(String id) {
     _photoTicket++;
-    _armOriginal(id);
-    setState(() {
-      _zoomId = id;
-      _scale = 1;
-      _pan = Offset.zero;
-    });
+    _video.clear();
+    MediaAsset? asset;
+    for (final item in widget.items) {
+      if (item.id == id) asset = item;
+    }
+    if (asset != null && asset.kind == MediaKind.image) {
+      _armOriginal(id);
+    }
+    _zoom.resetAll();
+    setState(() => _zoomId = id);
     if (MediaQuery.disableAnimationsOf(context)) {
       _pop.value = 1;
     } else {
@@ -310,23 +370,32 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   void _leavePhoto() {
     if (_zoomId == null) return;
     final ticket = ++_photoTicket;
+    _video.clear();
+    _zoom.clearActiveGestures();
     if (MediaQuery.disableAnimationsOf(context)) {
       _pop.value = 0;
-      setState(() {
-        _zoomId = null;
-        _scale = 1;
-        _pan = Offset.zero;
-      });
+      _zoom.resetAll();
+      setState(() => _zoomId = null);
       return;
     }
     _pop.reverse().whenComplete(() {
       if (!mounted || ticket != _photoTicket) return;
-      setState(() {
-        _zoomId = null;
-        _scale = 1;
-        _pan = Offset.zero;
-      });
+      _zoom.resetAll();
+      setState(() => _zoomId = null);
     });
+  }
+
+  String _zoomHint(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final isVideo = _zoomedAsset?.kind == MediaKind.video;
+    if (isVideo) {
+      if (_isMobile) return l10n.previewHintVideoMobile;
+      if (_isMacOS) return l10n.previewHintVideoMac;
+      return l10n.previewHintVideoPc;
+    }
+    if (_isMobile) return l10n.previewHintZoomMobile;
+    if (_isMacOS) return l10n.previewHintZoomMac;
+    return l10n.previewHintZoomPc;
   }
 
   bool _inBar(Offset global) {
@@ -342,6 +411,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (_closing) return;
     _closing = true;
     _cancelHold();
+    _video.clear();
     if (MediaQuery.disableAnimationsOf(context) || _spread.value <= 0.02) {
       widget.onClose();
       return;
@@ -359,7 +429,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final activeId = _activeId(slices);
     final showBar = slices.length > 1;
     final popping = _zoomId != null && _pop.value > 0.01;
-    final blur = 8 * Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
+    final dismissFade = _zoom.dismissFade;
+    final blur = 8 * Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0)) * dismissFade;
     return LayoutBuilder(
       builder: (context, constraints) {
         final gap = 16.0;
@@ -418,7 +489,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
                             child: ColoredBox(
-                              color: Color.fromRGBO(0x1A, 0x16, 0x12, 0.2 * _pop.value.clamp(0.0, 1.0)),
+                              color: Color.fromRGBO(0x1A, 0x16, 0x12, 0.2 * _pop.value.clamp(0.0, 1.0) * dismissFade),
                             ),
                           ),
                         ),
@@ -430,45 +501,18 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                         left: 0,
                         right: 0,
                         height: 40,
-                        child: IgnorePointer(
+                        child: PreviewSliceBar(
+                          slices: slices,
+                          activeId: activeId,
+                          controller: _sliceScroll,
                           ignoring: _zoomId != null,
-                          child: ListView.separated(
-                            controller: _sliceScroll,
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            itemCount: slices.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
-                            itemBuilder: (context, index) {
-                              final slice = slices[index];
-                              final selected = slice.id == activeId;
-                              return GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    _sliceId = slice.id;
-                                    _offset = 0;
-                                  });
-                                  _announcePage(slices);
-                                },
-                                child: Container(
-                                  alignment: Alignment.center,
-                                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                                  decoration: BoxDecoration(
-                                    color: selected ? DeskColors.amber : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(color: selected ? DeskColors.amber : DeskColors.line),
-                                  ),
-                                  child: Text(
-                                    '${slice.label}  ${slice.items.length}',
-                                    style: TextStyle(
-                                      color: selected ? DeskColors.ink : DeskColors.paper,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                          onSelect: (slice) {
+                            setState(() {
+                              _sliceId = slice.id;
+                              _offset = 0;
+                            });
+                            _announcePage(slices);
+                          },
                         ),
                       ),
                     if (_zoomId != null) _zoomed(),
@@ -482,7 +526,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           child: Text(
                             _zoomId == null
                                 ? AppLocalizations.of(context).previewHintGrid
-                                : AppLocalizations.of(context).previewHintZoom,
+                                : _zoomHint(context),
                             textAlign: TextAlign.center,
                             style: const TextStyle(color: DeskColors.muted, fontSize: 12),
                           ),
@@ -500,13 +544,16 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   Size _fitPhoto(Size view) {
-    MediaAsset? asset;
-    for (final item in widget.items) {
-      if (item.id == _zoomId) asset = item;
+    final asset = _zoomedAsset;
+    final videoRatio = asset?.kind == MediaKind.video ? _video.initializedAspectRatio : 0.0;
+    final double aspect;
+    if (videoRatio > 0) {
+      aspect = videoRatio;
+    } else {
+      final aw = (asset?.orientedWidth ?? 3).toDouble();
+      final ah = (asset?.orientedHeight ?? 2).toDouble();
+      aspect = ah <= 0 ? 1.5 : aw / ah;
     }
-    final aw = (asset?.orientedWidth ?? 3).toDouble();
-    final ah = (asset?.orientedHeight ?? 2).toDouble();
-    final aspect = ah <= 0 ? 1.5 : aw / ah;
     var w = view.width * 0.92;
     var h = w / aspect;
     final maxH = view.height * 0.86;
@@ -518,14 +565,11 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   Widget _zoomed() {
-    MediaAsset? asset;
-    for (final item in widget.items) {
-      if (item.id == _zoomId) asset = item;
-    }
+    final asset = _zoomedAsset;
     if (asset == null) return const SizedBox.shrink();
     final rect = _photoRect();
     final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
-    final visualScale = 1 + (_scale - 1) * t;
+    final visualScale = (1 + (_zoom.scale - 1) * t) * (1 + (_zoom.dismissScale - 1) * t);
     return Positioned(
       left: rect.left,
       top: rect.top,
@@ -534,7 +578,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       child: IgnorePointer(
         child: Transform.scale(
           scale: visualScale,
-          child: _OriginalPhoto(asset: asset, path: _originFor == asset.id ? _originPath : null),
+          child: asset.kind == MediaKind.video
+              ? OriginalVideoView(asset: asset, playback: _video.playbackFor(asset.id))
+              : OriginalPhotoView(asset: asset, path: _originFor == asset.id ? _originPath : null),
         ),
       ),
     );
@@ -545,7 +591,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final view = _view == Size.zero ? const Size(1, 1) : _view;
     final fitted = _fitPhoto(view);
     final dest = Rect.fromCenter(
-      center: Offset(view.width / 2, view.height / 2) + _pan * t,
+      center: Offset(view.width / 2, view.height / 2) + (_zoom.pan + Offset(0, _zoom.dismissDy)) * t,
       width: fitted.width,
       height: fitted.height,
     );
@@ -581,32 +627,14 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     return null;
   }
 
-  bool get _photoReady => _zoomId != null && _pop.value > 0.98 && !_pop.isAnimating;
-
-  bool _insidePhoto(Offset global) {
-    if (_zoomId == null) return false;
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return false;
-    final local = box.globalToLocal(global);
-    final rect = _photoRect();
-    final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
-    final scale = 1 + (_scale - 1) * t;
-    final hit = Rect.fromCenter(center: rect.center, width: rect.width * scale, height: rect.height * scale);
-    return hit.contains(local);
-  }
-
-  Offset _clampedPan(Offset pan, double scale) {
-    if (_view == Size.zero) return pan;
-    final fitted = _fitPhoto(_view);
-    final maxX = math.max(0.0, fitted.width * scale / 2 + _view.width / 2 - 48);
-    final maxY = math.max(0.0, fitted.height * scale / 2 + _view.height / 2 - 48);
-    return Offset(pan.dx.clamp(-maxX, maxX), pan.dy.clamp(-maxY, maxY));
-  }
-
   void _down(PointerDownEvent event) {
     final secondary = (event.buttons & kSecondaryMouseButton) != 0;
     if (secondary) {
-      if (_zoomId != null || _spread.value < 0.98 || _inBar(event.position)) return;
+      if (_zoomId != null) {
+        if (_isPC && _photoReady) _zoom.startRightPan(event.pointer, event.position);
+        return;
+      }
+      if (_spread.value < 0.98 || _inBar(event.position)) return;
       final id = _hitCard(event.position);
       if (id == null) return;
       _held = true;
@@ -619,8 +647,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       _dragged = false;
       _held = false;
       _travel = 0;
-      _pinch = null;
+      _zoom.onSinglePrimaryDown(event);
       _cancelHold();
+      _video.cancelHold();
       _cancelSnap();
       if (_zoomId == null && _spread.value >= 0.98) {
         final id = _hitCard(event.position);
@@ -632,61 +661,119 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
             _toggleFlip(id);
           });
         }
+      } else if (_isMobile && _photoReady) {
+        final asset = _zoomedAsset;
+        if (asset != null && asset.kind == MediaKind.video) {
+          final targetId = _zoomId;
+          _video.scheduleHoldPlay(
+            asset: asset,
+            canStart: () =>
+                mounted &&
+                _zoomId == targetId &&
+                _pointers.length == 1 &&
+                !_zoom.usedMultiTouch &&
+                !_zoom.dismissing &&
+                _travel < 8,
+          );
+        }
       }
     }
     if (_pointers.length >= 2) {
+      _video.cancelHold();
       _cancelHold();
-      if (!_photoReady) return;
-      final points = _pointers.values.toList();
-      final dist = math.max(12.0, (points[0] - points[1]).distance);
-      _pinch = _Pinch(dist: dist, scale: _scale, pan: _pan);
+      _zoom.onMultiTouchDown(photoReady: _photoReady, localPoints: _localPointerList());
     }
   }
 
   void _move(PointerMoveEvent event) {
+    if (_zoom.updateRightPan(
+      event: event,
+      photoReady: _zoomId != null && _photoReady,
+      viewSize: _view,
+      fittedSize: _fitPhoto(_view),
+    )) {
+      return;
+    }
     final previous = _pointers[event.pointer];
     if (previous == null) return;
     _pointers[event.pointer] = event.position;
     final delta = event.position - previous;
     _travel += delta.distance;
-    if (_travel >= 8) _cancelHold();
-    if (_pointers.length >= 2 && _pinch != null && _photoReady) {
-      final points = _pointers.values.toList();
-      final dist = math.max(12.0, (points[0] - points[1]).distance);
-      final scale = (_pinch!.scale * dist / _pinch!.dist).clamp(1.0, 6.0);
-      setState(() {
-        _scale = scale <= 1.001 ? 1 : scale;
-        _pan = _scale <= 1.001 ? Offset.zero : _clampedPan(_pinch!.pan, _scale);
-      });
-      _dragged = true;
+    if (_travel >= 8) {
+      _cancelHold();
+      if (!_video.isHolding) _video.cancelHold(pauseIfPlaying: false);
+    }
+    if (_pointers.length >= 2 && _photoReady) {
+      if (_zoom.updatePinch(
+        localPoints: _localPointerList(),
+        viewSize: _view,
+        fittedSize: _fitPhoto(_view),
+      )) {
+        _dragged = true;
+        return;
+      }
+    }
+    if (_zoomId != null) {
+      if (!_photoReady) {
+        if (_travel >= 8) _dragged = true;
+        return;
+      }
+      if (_isMobile || _isMacOS) {
+        if (_video.isHolding || _pointers.length != 1) return;
+        if (_zoom.updateSingleSwipeDown(event)) {
+          _dragged = true;
+        } else if (_travel >= 8) {
+          _dragged = true;
+        }
+        return;
+      }
+      if (_travel >= 8) _dragged = true;
       return;
     }
     if (!_dragged && _travel < 8) return;
     _dragged = true;
-    if (_zoomId != null) {
-      if (!_photoReady) {
-        _dragged = true;
-        return;
-      }
-      setState(() => _pan = _clampedPan(_pan + delta, _scale));
-      return;
-    }
     setState(() {
       _offset = (_offset - delta.dx).clamp(0.0, _maxOffset);
     });
   }
 
   void _up(PointerEvent event) {
+    if (_zoom.endRightPan(event.pointer)) return;
     if (!_pointers.containsKey(event.pointer)) return;
     final wasDrag = _dragged || _travel >= 8;
     final held = _held;
+    final wasDismissing = _zoom.dismissing;
+    final wasVideoHold = _video.isHolding;
     _pointers.remove(event.pointer);
-    if (_pointers.length < 2) _pinch = null;
+    _zoom.onPointersChanged(photoReady: _photoReady, remainingLocalPoints: _localPointerList());
+    if (_pointers.isEmpty) _video.cancelHold();
     _cancelHold();
     if (_zoomId == null && _pointers.isEmpty) _snapOffset();
     if (_spread.value < 0.98) return;
+    if (_zoomId != null) {
+      if (_pointers.isNotEmpty || wasVideoHold) return;
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      if (!_photoReady) {
+        _zoom.finishDismissAttempt(disableAnimations: reduce);
+        return;
+      }
+      if (_isMobile || _isMacOS) {
+        if (wasDismissing) {
+          if (_zoom.shouldCommitDismiss(event)) {
+            _leavePhoto();
+          } else {
+            _zoom.finishDismissAttempt(disableAnimations: reduce);
+          }
+        }
+        return;
+      }
+      if (!wasDrag && !held && event is PointerUpEvent) {
+        _leavePhoto();
+      }
+      return;
+    }
     if (wasDrag || held || _pointers.isNotEmpty) return;
-    if (_inBar(event.position) && _zoomId == null) return;
+    if (_inBar(event.position)) return;
     final located = _locateOwner(event.position);
     if (located != null) {
       final reveal = widget.onReveal;
@@ -697,11 +784,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
         }
         if (asset != null) reveal(asset);
       }
-      return;
-    }
-    if (_zoomId != null) {
-      if (!_photoReady) return;
-      if (!_insidePhoto(event.position)) _leavePhoto();
       return;
     }
     final id = _hitCard(event.position);
@@ -730,11 +812,12 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (_inBar(event.position) && _zoomId == null) return;
     if (_zoomId != null) {
       if (!_photoReady) return;
-      final scale = (_scale * math.exp(-event.scrollDelta.dy * 0.0016)).clamp(1.0, 6.0);
-      setState(() {
-        _scale = scale <= 1.001 ? 1 : scale;
-        _pan = _scale <= 1.001 ? Offset.zero : _clampedPan(_pan, _scale);
-      });
+      _zoom.onScrollZoom(
+        scrollDeltaDy: event.scrollDelta.dy,
+        localFocal: _globalToLocal(event.position),
+        viewSize: _view,
+        fittedSize: _fitPhoto(_view),
+      );
       return;
     }
     final delta = event.scrollDelta.dx.abs() >= event.scrollDelta.dy.abs()
@@ -753,7 +836,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       return;
     }
     _panZoomActive = true;
-    _panZoomScale = 1;
+    _zoom.onTrackpadStart();
     _cancelHold();
     _cancelSnap();
   }
@@ -762,18 +845,13 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (!_panZoomActive || _spread.value < 0.98) return;
     if (_zoomId != null) {
       if (!_photoReady) return;
-      var nextScale = _scale;
-      if (event.scale > 0) {
-        final factor = event.scale / _panZoomScale;
-        _panZoomScale = event.scale;
-        if ((factor - 1).abs() >= 0.0008) {
-          nextScale = (_scale * factor).clamp(1.0, 6.0);
-        }
-      }
-      setState(() {
-        _scale = nextScale <= 1.001 ? 1 : nextScale;
-        _pan = _scale <= 1.001 ? Offset.zero : _clampedPan(_pan + event.panDelta, _scale);
-      });
+      _zoom.onTrackpadUpdate(
+        eventScale: event.scale,
+        panDelta: event.panDelta,
+        localFocal: _globalToLocal(event.position),
+        viewSize: _view,
+        fittedSize: _fitPhoto(_view),
+      );
       return;
     }
     if (event.panDelta.dx == 0) return;
@@ -785,7 +863,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   void _panZoomEnd(PointerPanZoomEndEvent event) {
     if (!_panZoomActive) return;
     _panZoomActive = false;
-    _panZoomScale = 1;
+    _zoom.onTrackpadEnd();
     if (_zoomId == null) _snapOffset();
   }
 
@@ -826,324 +904,5 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final snapped = (offset / stride).round() * stride;
     final clamped = snapped.clamp(0.0, max);
     return (max - offset).abs() <= (clamped - offset).abs() ? max : clamped;
-  }
-}
-
-class _Pinch {
-  final double dist;
-  final double scale;
-  final Offset pan;
-  const _Pinch({required this.dist, required this.scale, required this.pan});
-}
-
-class _Polaroid extends StatelessWidget {
-  final MediaAsset asset;
-  final bool flipped;
-  final String caption;
-  final String locateLabel;
-  final GlobalKey locateKey;
-  final Holiday? holiday;
-
-  const _Polaroid({
-    required this.asset,
-    required this.flipped,
-    required this.caption,
-    required this.locateLabel,
-    required this.locateKey,
-    this.holiday,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    return _Flip(
-      flipped: flipped,
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 520),
-      front: _Face(asset: asset, caption: caption, holiday: holiday),
-      back: _Back(asset: asset, locateLabel: locateLabel, locateKey: locateKey),
-    );
-  }
-}
-
-class _Flip extends StatefulWidget {
-  final bool flipped;
-  final Duration duration;
-  final Widget front;
-  final Widget back;
-
-  const _Flip({
-    required this.flipped,
-    required this.duration,
-    required this.front,
-    required this.back,
-  });
-
-  @override
-  State<_Flip> createState() => _FlipState();
-}
-
-class _FlipState extends State<_Flip> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: widget.duration);
-
-  @override
-  void didUpdateWidget(_Flip oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _controller.duration = widget.duration;
-    if (widget.flipped == oldWidget.flipped) return;
-    if (widget.flipped) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, _) {
-        final angle = _controller.value * math.pi;
-        final showBack = angle >= math.pi / 2;
-        final face = showBack
-            ? Transform(alignment: Alignment.center, transform: Matrix4.rotationY(math.pi), child: widget.back)
-            : widget.front;
-        return Transform(
-          alignment: Alignment.center,
-          transform: Matrix4.identity()
-            ..setEntry(3, 2, 0.0012)
-            ..rotateY(angle),
-          child: face,
-        );
-      },
-    );
-  }
-}
-
-class _Face extends StatelessWidget {
-  final MediaAsset asset;
-  final String caption;
-  final Holiday? holiday;
-
-  const _Face({required this.asset, required this.caption, this.holiday});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final card = DecoratedBox(
-          decoration: BoxDecoration(
-            color: DeskColors.paper,
-            borderRadius: BorderRadius.circular(3),
-            boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 22, offset: Offset(0, 12))],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
-            child: Column(
-              children: [
-                Expanded(
-                  child: ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        _Still(asset: asset),
-                        if (asset.kind == MediaKind.video)
-                          Align(
-                            alignment: Alignment.bottomLeft,
-                            child: Container(
-                              margin: const EdgeInsets.all(6),
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              color: const Color(0xCC1C1814),
-                              child: Text(
-                                asset.durationLabel.isEmpty
-                                    ? AppLocalizations.of(context).videoBadge
-                                    : asset.durationLabel,
-                                style: const TextStyle(color: DeskColors.paper, fontSize: 11),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 16,
-                  width: double.infinity,
-                  child: Text(
-                    caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: DeskColors.ink, fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-
-        if (holiday == null) return card;
-
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            card,
-            HolidayStickerWidget.forPolaroid(
-              holiday: holiday!,
-              seed: '${asset.id}-polaroid',
-              cardWidth: constraints.maxWidth,
-              cardHeight: constraints.maxHeight,
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Back extends StatelessWidget {
-  final MediaAsset asset;
-  final String locateLabel;
-  final GlobalKey locateKey;
-
-  const _Back({required this.asset, required this.locateLabel, required this.locateKey});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final locale = Localizations.localeOf(context);
-    final local = asset.createdAt.toLocal();
-    final hh = local.hour.toString().padLeft(2, '0');
-    final mm = local.minute.toString().padLeft(2, '0');
-    final stamp = locale.languageCode == 'zh'
-        ? '${local.year}年${local.month}月${local.day}日  $hh:$mm'
-        : '${enMonthDay(local)}, ${local.year}  $hh:$mm';
-    final lines = <String>[
-      stamp,
-      if (asset.kind == MediaKind.video)
-        (asset.durationLabel.isEmpty ? l10n.videoBadge : l10n.videoDuration(asset.durationLabel)).trim(),
-      asset.camera.bodyLabelOr(l10n.unknownCameraBody),
-      asset.camera.lensLabelOr(l10n.unknownLens),
-      asset.camera.exposureLabelOr(l10n.noExposureInfo),
-      asset.resolutionLabelOr(l10n.unknown),
-      asset.gps?.localizedLabel(locale.languageCode) ?? l10n.noLocation,
-      asset.fileName,
-    ];
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F1E4),
-        borderRadius: BorderRadius.circular(3),
-        boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 22, offset: Offset(0, 12))],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (var i = 0; i < lines.length; i++)
-                      Padding(
-                        padding: EdgeInsets.only(bottom: i == 0 ? 10 : 4),
-                        child: Text(
-                          lines[i],
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: i == lines.length - 1 ? DeskColors.muted : DeskColors.ink,
-                            fontSize: i == 0 ? 15 : 13,
-                            height: 1.3,
-                            fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              key: locateKey,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: DeskColors.ink.withOpacity(0.35)),
-              ),
-              child: Text(
-                locateLabel,
-                style: const TextStyle(color: DeskColors.ink, fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _OriginalPhoto extends StatelessWidget {
-  final MediaAsset asset;
-  final String? path;
-
-  const _OriginalPhoto({required this.asset, required this.path});
-
-  @override
-  Widget build(BuildContext context) {
-    final file = path == null || path!.isEmpty ? null : File(path!);
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 28, offset: Offset(0, 16))],
-      ),
-      child: file == null
-          ? _Still(asset: asset, fit: BoxFit.contain)
-          : Image.file(
-              file,
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => _Still(asset: asset, fit: BoxFit.contain),
-            ),
-    );
-  }
-}
-
-class _Still extends StatelessWidget {
-  final MediaAsset asset;
-  final BoxFit fit;
-
-  const _Still({required this.asset, this.fit = BoxFit.cover});
-
-  @override
-  Widget build(BuildContext context) {
-    final bytes = asset.thumbnailBytes;
-    if (bytes != null && bytes.isNotEmpty) {
-      return Image.memory(bytes, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.low);
-    }
-    final path = asset.thumbnailPath;
-    if (path != null && path.isNotEmpty) {
-      return Image.file(
-        File(path),
-        fit: fit,
-        cacheWidth: 480,
-        gaplessPlayback: true,
-        filterQuality: FilterQuality.low,
-      );
-    }
-    final hue = (unitHash(asset.id) * 40 + 18);
-    final wash = HSLColor.fromAHSL(1, hue, 0.28, 0.42).toColor();
-    final deep = HSLColor.fromAHSL(1, hue + 12, 0.22, 0.24).toColor();
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [wash, deep]),
-      ),
-    );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:android_intent_plus/android_intent.dart';
+import 'package:path/path.dart' as p;
 import 'package:photo_manager/photo_manager.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -221,31 +222,36 @@ class MobileLibrary {
 
     if (next.kind == MediaKind.image && next.camera.isEmpty) {
       try {
-        final file = await entity.originFile;
+        final file = await entity.originFile ?? await entity.file;
         if (file != null && await file.exists()) {
-          final length = await file.length();
-          if (length > 0 && length < 40 * 1024 * 1024) {
-            final headerLength = length < 2 * 1024 * 1024 ? length : 2 * 1024 * 1024;
-            final raf = await file.open();
-            try {
-              final header = await raf.read(headerLength);
-              final extension = '.${file.path.split('.').last}';
-              final probed = await probeHeader(header, extension.isEmpty ? '.jpg' : extension);
-              if (!probed.camera.isEmpty || probed.gps != null) {
-                next = next.copyWith(
-                  camera: probed.camera.isEmpty ? next.camera : probed.camera,
-                  gps: probed.gps ?? next.gps,
-                  width: next.width ?? probed.width,
-                  height: next.height ?? probed.height,
-                  filePath: file.path,
-                  fileName: pBasename(file.path),
-                );
-              } else {
-                next = next.copyWith(filePath: file.path, fileName: pBasename(file.path));
-              }
-            } finally {
-              await raf.close();
-            }
+          final extension = p.extension(file.path);
+          final probed = await probeFile(file, extension.isEmpty ? '.jpg' : extension);
+          // On iOS, PHAsset already supplies oriented width/height; keeping
+          // EXIF orientation here would swap axes a second time.
+          final probedCamera = Platform.isIOS && next.width != null && next.height != null
+              ? CameraInfo(
+                  make: probed.camera.make,
+                  model: probed.camera.model,
+                  lensMake: probed.camera.lensMake,
+                  lensModel: probed.camera.lensModel,
+                  focalLengthMm: probed.camera.focalLengthMm,
+                  focalLength35mm: probed.camera.focalLength35mm,
+                  aperture: probed.camera.aperture,
+                  iso: probed.camera.iso,
+                  exposureSeconds: probed.camera.exposureSeconds,
+                )
+              : probed.camera;
+          if (!probedCamera.isEmpty || probed.gps != null) {
+            next = next.copyWith(
+              camera: probedCamera.isEmpty ? next.camera : probedCamera,
+              gps: probed.gps ?? next.gps,
+              width: next.width ?? probed.width,
+              height: next.height ?? probed.height,
+              filePath: file.path,
+              fileName: pBasename(file.path),
+            );
+          } else {
+            next = next.copyWith(filePath: file.path, fileName: pBasename(file.path));
           }
         }
       } catch (_) {}
@@ -259,7 +265,9 @@ class MobileLibrary {
     final entity = await AssetEntity.fromId(asset.id);
     if (entity == null) return null;
     try {
-      final file = await entity.originFile;
+      final file = asset.kind == MediaKind.video
+          ? (await entity.file ?? await entity.originFile)
+          : await entity.originFile;
       if (file != null && await file.exists()) return file.path;
     } catch (_) {}
     return null;
