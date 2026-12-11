@@ -10,6 +10,125 @@ import '../../timeline/time_resolution.dart';
 import '../holiday_sticker.dart';
 import 'media_still.dart';
 
+/// Formats the short date/time caption printed on the front of a Polaroid card.
+String polaroidFrontCaption(BuildContext context, MediaAsset asset) {
+  final local = asset.createdAt.toLocal();
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  final locale = Localizations.localeOf(context);
+  if (locale.languageCode == 'zh') {
+    return '${local.month}月${local.day}日  $hh:$mm';
+  }
+  return '${enMonthDay(local)}  $hh:$mm';
+}
+
+/// Snaps a horizontal grid [offset] to the adjacent photo edge along [delta].
+double snapPhotoEdge(double offset, double stride, double max, {double delta = 0}) {
+  if (stride <= 1 || max <= 0) return 0;
+  final clampedOffset = offset.clamp(0.0, max);
+  final index = (clampedOffset / stride).floor();
+  final lower = (index * stride).clamp(0.0, max);
+  final upper = ((index + 1) * stride).clamp(0.0, max);
+  final span = upper - lower;
+  if (span <= 0) return lower;
+  if (delta > 0) {
+    return (clampedOffset - lower) > 1e-9 ? upper : lower;
+  }
+  if (delta < 0) {
+    return (upper - clampedOffset) > 1e-9 ? lower : upper;
+  }
+  return (clampedOffset - lower) <= (upper - clampedOffset) ? lower : upper;
+}
+
+/// Returns whether the grid card at [index] is within the render window.
+bool showGridCard(
+  int index,
+  int rows,
+  double stride,
+  double cardW,
+  double startInset,
+  double offset,
+  double width,
+  double t,
+) {
+  final col = index ~/ rows;
+  final x = startInset + col * stride + cardW / 2 - offset;
+  final onScreen = x > -cardW * 1.4 && x < width + cardW * 1.4;
+  if (onScreen) return true;
+  return t < 0.98 && index < rows * 6;
+}
+
+/// Builds a positioned, animated Polaroid card in the batch preview grid.
+Widget buildPlacedPolaroidCard({
+  required BuildContext context,
+  required int index,
+  required int rows,
+  required double stride,
+  required double cardW,
+  required double cardH,
+  required double gap,
+  required double gridH,
+  required double startInset,
+  required double offset,
+  required double topInset,
+  required double bottomInset,
+  required double dismissDy,
+  required int count,
+  required List<MediaAsset> page,
+  required Offset origin,
+  required double t,
+  required BoxConstraints constraints,
+  required bool isZoomed,
+  required bool hasZoom,
+  required double popValue,
+  required GlobalKey cardKey,
+  required GlobalKey locateKey,
+  required bool flipped,
+  required String locateLabel,
+  required Holiday? holiday,
+}) {
+  final asset = page[index];
+  final col = index ~/ rows;
+  final row = index % rows;
+  final usable = constraints.maxHeight - topInset - bottomInset;
+  final target = Offset(
+    startInset + col * stride + cardW / 2 - offset,
+    topInset + (usable - gridH) / 2 + row * (cardH + gap) + cardH / 2 + dismissDy,
+  );
+  final depth = math.min(3, math.max(0, count - 1 - index));
+  final fan = Offset(depth == 0 ? 0 : -depth * 7.0, depth * 5.0);
+  final center = Offset.lerp(origin + fan, target, t)!;
+  final w = 142 + (cardW - 142) * t;
+  final h = 172 + (cardH - 172) * t;
+  final fade = ((t - 0.02) / 0.4).clamp(0.0, 1.0).toDouble();
+  final popped = isZoomed ? (1 - Curves.easeOutCubic.transform(popValue.clamp(0.0, 1.0))) : 1.0;
+  return Positioned(
+    left: center.dx - w / 2,
+    top: center.dy - h / 2,
+    width: w,
+    height: h,
+    child: IgnorePointer(
+      ignoring: fade < 0.04 || hasZoom,
+      child: Opacity(
+        opacity: fade * popped,
+        child: SizedBox(
+          key: cardKey,
+          width: w,
+          height: h,
+          child: PolaroidCard(
+            asset: asset,
+            flipped: flipped,
+            caption: polaroidFrontCaption(context, asset),
+            locateLabel: locateLabel,
+            locateKey: locateKey,
+            holiday: holiday,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// Flippable Polaroid print shown on the batch preview light table.
 class PolaroidCard extends StatelessWidget {
   final MediaAsset asset;

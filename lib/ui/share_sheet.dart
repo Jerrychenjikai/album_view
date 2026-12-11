@@ -4,7 +4,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -81,14 +83,28 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         _spread.animateTo(1, curve: Curves.easeOutCubic);
       }
     });
+    HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     _rebuild();
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _spread.dispose();
     _slide.dispose();
     super.dispose();
+  }
+
+  bool get _isMobile =>
+      defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+
+  bool _handleKeyEvent(KeyEvent event) {
+    if (_isMobile) return false;
+    if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
+      _requestClose();
+      return true;
+    }
+    return false;
   }
 
   @override

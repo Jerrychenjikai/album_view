@@ -183,7 +183,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewHintGrid =>
-      'Tap a photo to view    Long-press or right-click to flip    Tap blank area to close';
+      'Click a photo to view    Long-press or right-click to flip    Click blank or Esc to close';
+
+  @override
+  String get previewHintGridMobile =>
+      'Tap a photo to view    Long-press to flip    Tap blank or swipe down to close';
 
   @override
   String get previewHintZoom =>
@@ -191,27 +195,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewHintZoomMobile =>
-      'Two fingers to zoom & pan    Swipe down to return';
+      'Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return';
 
   @override
   String get previewHintZoomMac =>
-      'Two fingers on trackpad to zoom & pan    Click outside to return';
+      'Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return';
 
   @override
   String get previewHintZoomPc =>
-      'Scroll to zoom    Right-drag to pan    Click outside to return';
+      'Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return';
 
   @override
   String get previewHintVideoMobile =>
-      'Tap to play/pause    Two fingers to zoom & pan    Swipe down to return';
+      'Tap to play/pause    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return';
 
   @override
   String get previewHintVideoMac =>
-      'Space to play/pause    Two fingers on trackpad to zoom & pan    Click outside to return';
+      'Space to play/pause    Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return';
 
   @override
   String get previewHintVideoPc =>
-      'Space to play/pause    Scroll to zoom    Right-drag to pan    Click outside to return';
+      'Space to play/pause    Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return';
 
   @override
   String get videoBadge => 'Video';

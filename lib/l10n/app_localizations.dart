@@ -389,8 +389,14 @@ abstract class AppLocalizations {
   /// No description provided for @previewHintGrid.
   ///
   /// In en, this message translates to:
-  /// **'Tap a photo to view    Long-press or right-click to flip    Tap blank area to close'**
+  /// **'Click a photo to view    Long-press or right-click to flip    Click blank or Esc to close'**
   String get previewHintGrid;
+
+  /// No description provided for @previewHintGridMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a photo to view    Long-press to flip    Tap blank or swipe down to close'**
+  String get previewHintGridMobile;
 
   /// No description provided for @previewHintZoom.
   ///
@@ -401,37 +407,37 @@ abstract class AppLocalizations {
   /// No description provided for @previewHintZoomMobile.
   ///
   /// In en, this message translates to:
-  /// **'Two fingers to zoom & pan    Swipe down to return'**
+  /// **'Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return'**
   String get previewHintZoomMobile;
 
   /// No description provided for @previewHintZoomMac.
   ///
   /// In en, this message translates to:
-  /// **'Two fingers on trackpad to zoom & pan    Click outside to return'**
+  /// **'Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return'**
   String get previewHintZoomMac;
 
   /// No description provided for @previewHintZoomPc.
   ///
   /// In en, this message translates to:
-  /// **'Scroll to zoom    Right-drag to pan    Click outside to return'**
+  /// **'Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return'**
   String get previewHintZoomPc;
 
   /// No description provided for @previewHintVideoMobile.
   ///
   /// In en, this message translates to:
-  /// **'Tap to play/pause    Two fingers to zoom & pan    Swipe down to return'**
+  /// **'Tap to play/pause    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return'**
   String get previewHintVideoMobile;
 
   /// No description provided for @previewHintVideoMac.
   ///
   /// In en, this message translates to:
-  /// **'Space to play/pause    Two fingers on trackpad to zoom & pan    Click outside to return'**
+  /// **'Space to play/pause    Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return'**
   String get previewHintVideoMac;
 
   /// No description provided for @previewHintVideoPc.
   ///
   /// In en, this message translates to:
-  /// **'Space to play/pause    Scroll to zoom    Right-drag to pan    Click outside to return'**
+  /// **'Space to play/pause    Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return'**
   String get previewHintVideoPc;
 
   /// No description provided for @videoBadge.

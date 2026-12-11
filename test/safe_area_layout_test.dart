@@ -163,7 +163,7 @@ void main() {
     expect(barRect.top, closeTo(safePadding.top + 8, 0.5));
 
     // Bottom hint text preserves bottom safe area (bottom == 14 + safe.bottom).
-    final hintRect = tester.getRect(find.text(AppLocalizationsEn().previewHintGrid));
+    final hintRect = tester.getRect(find.text(AppLocalizationsEn().previewHintGridMobile));
     expect(screenSize.height - hintRect.bottom, closeTo(14 + safePadding.bottom, 1.0));
     expect(hintRect.left, greaterThanOrEqualTo(safePadding.left));
     expect(hintRect.right, lessThanOrEqualTo(screenSize.width - safePadding.right));

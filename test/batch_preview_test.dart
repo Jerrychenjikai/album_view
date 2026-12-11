@@ -112,7 +112,7 @@ void main() {
     expect(afterScrollX, lessThan(initialX));
   });
 
-  testWidgets('horizontal drag snaps to adjacent photo at 30% stride threshold', (tester) async {
+  testWidgets('horizontal drag snaps to adjacent photo in swipe direction regardless of distance', (tester) async {
     await tester.pumpWidget(
       _wrap(
         BatchPreview(
@@ -134,33 +134,17 @@ void main() {
     final stride = tester.getTopLeft(secondCard).dx - initialFirstX;
     expect(stride, greaterThan(100));
 
-    // Swipe left by 25% (< 30%): snaps back to first photo.
-    final shortForward = await tester.startGesture(const Offset(500, 300), pointer: 50, kind: PointerDeviceKind.touch);
-    await shortForward.moveBy(Offset(-stride * 0.25, 0));
-    await tester.pump();
-    await shortForward.up();
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(firstCard).dx, closeTo(initialFirstX, 0.5));
-
-    // Swipe left by 35% (>= 30% and < 50%): snaps forward to second photo.
-    final forward = await tester.startGesture(const Offset(500, 300), pointer: 51, kind: PointerDeviceKind.touch);
-    await forward.moveBy(Offset(-stride * 0.35, 0));
+    // Even a small swipe left (15px) snaps forward to the second photo.
+    final forward = await tester.startGesture(const Offset(500, 300), pointer: 50, kind: PointerDeviceKind.touch);
+    await forward.moveBy(const Offset(-15, 0));
     await tester.pump();
     await forward.up();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(secondCard).dx, closeTo(initialFirstX, 0.5));
 
-    // Swipe right by 25% (< 30%): stays on second photo.
-    final shortBackward = await tester.startGesture(const Offset(300, 300), pointer: 52, kind: PointerDeviceKind.touch);
-    await shortBackward.moveBy(Offset(stride * 0.25, 0));
-    await tester.pump();
-    await shortBackward.up();
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(secondCard).dx, closeTo(initialFirstX, 0.5));
-
-    // Swipe right by 35% (>= 30% and < 50%): snaps back to first photo.
-    final backward = await tester.startGesture(const Offset(300, 300), pointer: 53, kind: PointerDeviceKind.touch);
-    await backward.moveBy(Offset(stride * 0.35, 0));
+    // Even a small swipe right (15px) snaps back to the first photo.
+    final backward = await tester.startGesture(const Offset(300, 300), pointer: 51, kind: PointerDeviceKind.touch);
+    await backward.moveBy(const Offset(15, 0));
     await tester.pump();
     await backward.up();
     await tester.pumpAndSettle();
@@ -204,6 +188,156 @@ void main() {
     expect(zoomedTransform(), findsOneWidget);
   }
 
+  String zoomedPhotoId(WidgetTester tester) {
+    final view = tester.widget<OriginalPhotoView>(find.byType(OriginalPhotoView));
+    return view.asset.id;
+  }
+
+  testWidgets('mobile photo preview: horizontal swipe reveals preloaded neighbor thumbnail and slides to center', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await openFirstPhoto(tester);
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      // Next neighbor (asset-1) is preloaded off-screen to the right; no left neighbor at index 0.
+      expect(find.byKey(const ValueKey('neighbor-pos-asset-1')), findsOneWidget);
+      final rightNeighborInitial = tester.getTopLeft(find.byKey(const ValueKey('neighbor-pos-asset-1'))).dx;
+      expect(rightNeighborInitial, greaterThan(800));
+
+      // Swiping right at the first photo stays on asset-0.
+      final atStart = await tester.startGesture(const Offset(300, 300), pointer: 60, kind: PointerDeviceKind.touch);
+      await atStart.moveBy(const Offset(100, 0));
+      await tester.pump();
+      await atStart.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      // Drag left reveals asset-1's preloaded thumbnail sliding in from the right before release.
+      final next1 = await tester.startGesture(const Offset(500, 300), pointer: 61, kind: PointerDeviceKind.touch);
+      await next1.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      final rightNeighborMid = tester.getTopLeft(find.byKey(const ValueKey('neighbor-pos-asset-1'))).dx;
+      expect(rightNeighborMid, lessThan(rightNeighborInitial));
+      await next1.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-1');
+
+      // Now on asset-1: both prev (asset-0) and next (asset-2) thumbnails are preloaded off-screen.
+      expect(find.byKey(const ValueKey('neighbor-pos-asset-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('neighbor-pos-asset-2')), findsOneWidget);
+
+      // Swipe left again -> next photo (asset-2).
+      final next2 = await tester.startGesture(const Offset(500, 300), pointer: 62, kind: PointerDeviceKind.touch);
+      await next2.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      await next2.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-2');
+
+      // Short slow swipe right (< 48px) springs back and stays on asset-2.
+      final shortSwipe = await tester.startGesture(const Offset(300, 300), pointer: 63, kind: PointerDeviceKind.touch);
+      await shortSwipe.moveBy(const Offset(24, 0));
+      await tester.pump(const Duration(milliseconds: 200));
+      await shortSwipe.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-2');
+
+      // Swipe right -> previous photo (asset-1).
+      final prev = await tester.startGesture(const Offset(300, 300), pointer: 64, kind: PointerDeviceKind.touch);
+      await prev.moveBy(const Offset(100, 0));
+      await tester.pump();
+      await prev.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-1');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('mobile photo preview: animated swipe slides neighbor to center without snapping old photo back', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(size: Size(800, 600), disableAnimations: false),
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: Scaffold(
+              body: BatchPreview(
+                items: _assets(4),
+                rows: 1,
+                resolution: TimeResolution.day,
+                onClose: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      final swipe = await tester.startGesture(const Offset(500, 300), pointer: 70, kind: PointerDeviceKind.touch);
+      await swipe.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      final oldCenterBeforeRelease = zoomedCenter(tester).dx;
+      await swipe.up();
+
+      // Halfway through the slide animation, the old photo must continue moving LEFT (never jump back right).
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(zoomedCenter(tester).dx, lessThan(oldCenterBeforeRelease));
+
+      // Once settled, asset-1 is centered as the active photo.
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-1');
+      expect(zoomedCenter(tester).dx, closeTo(400, 1.0));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop photo preview: left/right arrow keys switch to previous/next photo in batch', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      await openFirstPhoto(tester);
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      // Left arrow at first photo stays on asset-0.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      // Right arrow -> asset-1.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(zoomedPhotoId(tester), 'asset-1');
+
+      // Right arrow -> asset-2.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(zoomedPhotoId(tester), 'asset-2');
+
+      // Left arrow -> asset-1.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(zoomedPhotoId(tester), 'asset-1');
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets('mobile: two-finger pinch zooms and pans, single-finger swipe down exits', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     try {
@@ -234,8 +368,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Single-finger tap does NOT exit on mobile.
-      await tester.tapAt(const Offset(20, 20));
+      // Single-finger tap inside photo does NOT exit on mobile.
+      await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
@@ -254,6 +388,90 @@ void main() {
       await dismissSwipe.up();
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
+
+      // Reopen photo and verify tapping blank area outside photo exits on mobile.
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('mobile batch preview grid: swipe down closes batch preview', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    var closed = false;
+    try {
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: _assets(6),
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () => closed = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Short swipe down (< 64px) does not close.
+      final shortDown = await tester.startGesture(const Offset(400, 200), pointer: 80, kind: PointerDeviceKind.touch);
+      await shortDown.moveBy(const Offset(0, 35));
+      await tester.pump();
+      await shortDown.up();
+      await tester.pumpAndSettle();
+      expect(closed, isFalse);
+
+      // Swipe down (>= 64px) closes batch preview.
+      final dismissDown = await tester.startGesture(const Offset(400, 200), pointer: 81, kind: PointerDeviceKind.touch);
+      await dismissDown.moveBy(const Offset(0, 90));
+      await tester.pump();
+      await dismissDown.up();
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop: Esc exits photo preview first, then closes batch preview', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    var closed = false;
+    try {
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: _assets(4),
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () => closed = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
+      expect(closed, isFalse);
+
+      // First Esc exits photo preview back to batch grid.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsNothing);
+      expect(closed, isFalse);
+
+      // Second Esc closes batch preview.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
@@ -288,11 +506,6 @@ void main() {
       await trackpad.up();
       await tester.pumpAndSettle();
 
-      // Single click inside photo does NOT exit on macOS.
-      await tester.tapAt(const Offset(400, 300));
-      await tester.pumpAndSettle();
-      expect(zoomedTransform(), findsOneWidget);
-
       // Single-finger press down and swipe down does NOT exit on desktop (macOS).
       final pressDrag = await tester.startGesture(
         const Offset(400, 200),
@@ -306,23 +519,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Zoom back to 1x so blank margin outside photo is exposed, then click blank area to exit.
-      final resetTrackpad = await tester.startGesture(center, pointer: 12, kind: PointerDeviceKind.trackpad);
-      await tester.pump();
-      tester.binding.handlePointerEvent(
-        const PointerPanZoomUpdateEvent(
-          pointer: 12,
-          position: center,
-          pan: Offset(-50, 30),
-          panDelta: Offset(-50, 30),
-          scale: 0.5,
-        ),
-      );
-      await tester.pump();
-      await resetTrackpad.up();
+      // Single click inside photo exits on macOS.
+      await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsNothing);
 
-      // Click outside the photo (top-left blank corner) exits on macOS.
+      // Reopen photo and verify clicking outside photo also exits on macOS.
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
@@ -380,19 +585,15 @@ void main() {
       expect(zoomedCenter(tester), equals(pannedCenter));
       expect(zoomedTransform(), findsOneWidget);
 
-      // Left-click inside the photo does NOT exit.
+      // Left-click inside the photo exits on PC.
       await tester.tapAt(center);
       await tester.pumpAndSettle();
-      expect(zoomedTransform(), findsOneWidget);
+      expect(zoomedTransform(), findsNothing);
 
-      // Scroll back to 1x so blank margin is exposed, then click outside photo to exit.
-      tester.binding.handlePointerEvent(
-        const PointerScrollEvent(
-          position: center,
-          scrollDelta: Offset(0, 600),
-        ),
-      );
-      await tester.pump();
+      // Reopen photo and verify clicking outside photo also exits on PC.
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
@@ -586,13 +787,8 @@ void main() {
       expect(zoomedVideoTransform(), findsOneWidget);
       expect(players.single.seekCalls, greaterThan(0));
 
-      // Click inside video does NOT exit.
+      // Click inside video exits and disposes player on desktop.
       await tester.tapAt(const Offset(400, 300));
-      await tester.pumpAndSettle();
-      expect(zoomedVideoTransform(), findsOneWidget);
-
-      // Click outside video (blank top-left corner) exits and disposes player.
-      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsNothing);
       expect(players.single.disposed, isTrue);

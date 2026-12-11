@@ -88,7 +88,18 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
             controller.panBy(-120, viewWidth: MediaQuery.sizeOf(context).width),
         const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
             controller.panBy(120, viewWidth: MediaQuery.sizeOf(context).width),
-        const SingleActivator(LogicalKeyboardKey.escape): controller.closePreview,
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_shareBatch != null) {
+            setState(() {
+              _shareBatch = null;
+              _shareOrigin = null;
+            });
+          } else if (_shareArmed) {
+            setState(() => _shareArmed = false);
+          } else if (controller.previewItems.isNotEmpty) {
+            controller.closePreview();
+          }
+        },
       },
       child: Focus(
         autofocus: true,

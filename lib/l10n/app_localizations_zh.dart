@@ -167,28 +167,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get locateInFolder => '在文件夹中显示';
 
   @override
-  String get previewHintGrid => '点一张看原图    长按或右键翻面    点空白返回';
+  String get previewHintGrid => '点一张看原图    长按或右键翻面    点空白或 Esc 返回';
+
+  @override
+  String get previewHintGridMobile => '点一张看原图    长按翻面    点空白或下滑返回';
 
   @override
   String get previewHintZoom => '拖动移动    双指或滚轮缩放    点周围返回';
 
   @override
-  String get previewHintZoomMobile => '双指缩放和移动    单指下滑返回';
+  String get previewHintZoomMobile => '左右滑动切换    双指缩放和移动    点空白或下滑返回';
 
   @override
-  String get previewHintZoomMac => '触控板双指缩放和移动    点击空白处返回';
+  String get previewHintZoomMac => '方向键切换    触控板双指缩放和移动    点击任意处或 Esc 返回';
 
   @override
-  String get previewHintZoomPc => '滚轮缩放    右键按住拖动    点击空白处返回';
+  String get previewHintZoomPc => '方向键切换    滚轮缩放    右键按住拖动    点击任意处或 Esc 返回';
 
   @override
-  String get previewHintVideoMobile => '轻点播放/暂停    双指缩放和移动    单指下滑返回';
+  String get previewHintVideoMobile =>
+      '轻点播放/暂停    左右滑动切换    双指缩放和移动    点空白或下滑返回';
 
   @override
-  String get previewHintVideoMac => '空格播放/暂停    触控板双指缩放和移动    点击空白处返回';
+  String get previewHintVideoMac =>
+      '空格播放/暂停    方向键切换    触控板双指缩放和移动    点击任意处或 Esc 返回';
 
   @override
-  String get previewHintVideoPc => '空格播放/暂停    滚轮缩放    右键按住拖动    点击空白处返回';
+  String get previewHintVideoPc =>
+      '空格播放/暂停    方向键切换    滚轮缩放    右键按住拖动    点击任意处或 Esc 返回';
 
   @override
   String get videoBadge => '视频';
