@@ -15,8 +15,9 @@ abstract class VideoPlayback extends ChangeNotifier {
   double get aspectRatio;
 
   Future<void> initialize(String path);
-  Future<void> playFromStart();
+  Future<void> play();
   Future<void> pause();
+  Future<void> seekTo(Duration position);
   Widget buildView(BuildContext context);
 }
 
@@ -87,11 +88,15 @@ class PlatformVideoPlayback extends VideoPlayback {
   }
 
   @override
-  Future<void> playFromStart() async {
+  Future<void> play() async {
     final controller = _controller;
     if (_disposed || controller == null || !controller.value.isInitialized) return;
-    await controller.seekTo(Duration.zero);
-    if (_disposed) return;
+    final dur = controller.value.duration;
+    final pos = controller.value.position;
+    if (dur > Duration.zero && pos >= dur - const Duration(milliseconds: 100)) {
+      await controller.seekTo(Duration.zero);
+      if (_disposed) return;
+    }
     await controller.play();
   }
 
@@ -100,6 +105,17 @@ class PlatformVideoPlayback extends VideoPlayback {
     final controller = _controller;
     if (_disposed || controller == null || !controller.value.isInitialized) return;
     await controller.pause();
+  }
+
+  @override
+  Future<void> seekTo(Duration position) async {
+    final controller = _controller;
+    if (_disposed || controller == null || !controller.value.isInitialized) return;
+    final dur = controller.value.duration;
+    final clamped = position < Duration.zero
+        ? Duration.zero
+        : (dur > Duration.zero && position > dur ? dur : position);
+    await controller.seekTo(clamped);
   }
 
   @override

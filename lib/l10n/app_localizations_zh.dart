@@ -176,19 +176,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get previewHintZoomMobile => '双指缩放和移动    单指下滑返回';
 
   @override
-  String get previewHintZoomMac => '触控板双指缩放和移动    单指按下下滑返回';
+  String get previewHintZoomMac => '触控板双指缩放和移动    点击空白处返回';
 
   @override
-  String get previewHintZoomPc => '滚轮缩放    右键按住拖动    左键点击返回';
+  String get previewHintZoomPc => '滚轮缩放    右键按住拖动    点击空白处返回';
 
   @override
-  String get previewHintVideoMobile => '长按从头播放    双指缩放和移动    单指下滑返回';
+  String get previewHintVideoMobile => '轻点播放/暂停    双指缩放和移动    单指下滑返回';
 
   @override
-  String get previewHintVideoMac => '空格从头播放    触控板双指缩放和移动    单指按下下滑返回';
+  String get previewHintVideoMac => '空格播放/暂停    触控板双指缩放和移动    点击空白处返回';
 
   @override
-  String get previewHintVideoPc => '空格从头播放    滚轮缩放    右键按住拖动    左键点击返回';
+  String get previewHintVideoPc => '空格播放/暂停    滚轮缩放    右键按住拖动    点击空白处返回';
 
   @override
   String get videoBadge => '视频';

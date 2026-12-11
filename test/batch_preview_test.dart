@@ -2,6 +2,7 @@ import 'package:album_viewer/l10n/app_localizations.dart';
 import 'package:album_viewer/models/media_asset.dart';
 import 'package:album_viewer/timeline/time_resolution.dart';
 import 'package:album_viewer/ui/batch_preview.dart';
+import 'package:album_viewer/ui/preview/video_scrubber_bar.dart';
 import 'package:album_viewer/ui/preview/zoomed_media_view.dart';
 import 'package:album_viewer/ui/video_playback.dart';
 import 'package:flutter/foundation.dart';
@@ -232,12 +233,12 @@ void main() {
       await trackpad.up();
       await tester.pumpAndSettle();
 
-      // Single click without swipe down does NOT exit on macOS.
+      // Single click inside photo does NOT exit on macOS.
       await tester.tapAt(const Offset(400, 300));
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Single-finger press down and swipe down exits.
+      // Single-finger press down and swipe down does NOT exit on desktop (macOS).
       final pressDrag = await tester.startGesture(
         const Offset(400, 200),
         pointer: 11,
@@ -248,13 +249,34 @@ void main() {
       await tester.pump();
       await pressDrag.up();
       await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
+
+      // Zoom back to 1x so blank margin outside photo is exposed, then click blank area to exit.
+      final resetTrackpad = await tester.startGesture(center, pointer: 12, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 12,
+          position: center,
+          pan: Offset(-50, 30),
+          panDelta: Offset(-50, 30),
+          scale: 0.5,
+        ),
+      );
+      await tester.pump();
+      await resetTrackpad.up();
+      await tester.pumpAndSettle();
+
+      // Click outside the photo (top-left blank corner) exits on macOS.
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
 
-  testWidgets('PC: wheel zooms, right-drag pans, left-click exits', (tester) async {
+  testWidgets('PC: wheel zooms, right-drag pans, click outside exits', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
     try {
       await openFirstPhoto(tester);
@@ -303,8 +325,20 @@ void main() {
       expect(zoomedCenter(tester), equals(pannedCenter));
       expect(zoomedTransform(), findsOneWidget);
 
-      // Left-click (even inside the photo) exits.
+      // Left-click inside the photo does NOT exit.
       await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
+
+      // Scroll back to 1x so blank margin is exposed, then click outside photo to exit.
+      tester.binding.handlePointerEvent(
+        const PointerScrollEvent(
+          position: center,
+          scrollDelta: Offset(0, 600),
+        ),
+      );
+      await tester.pump();
+      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
     } finally {
@@ -332,7 +366,7 @@ void main() {
         (w) => w is Transform && w.transform.storage[0] > 0 && w.child is OriginalVideoView,
       );
 
-  testWidgets('mobile video: lazy loads only on long-press, plays from start while held, pauses on release', (tester) async {
+  testWidgets('mobile video: single tap toggles play/pause resuming from paused position, scrubber seeks, swipe down exits and resets', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     var resolveCalls = 0;
     final players = <_FakeVideoPlayback>[];
@@ -362,42 +396,51 @@ void main() {
       expect(resolveCalls, 0);
       expect(players, isEmpty);
 
-      // Tap into video: still does NOT load full video until user holds to play.
+      // Tap into video: still does NOT load full video until user plays/scrubs.
       await tester.tap(find.text('Jun 2  10:00'));
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsOneWidget);
+      expect(find.byType(VideoScrubberBar), findsOneWidget);
       expect(resolveCalls, 0);
       expect(players, isEmpty);
 
-      // Long-press motionless -> lazily initializes and plays from start.
-      final hold = await tester.startGesture(const Offset(400, 300), pointer: 30, kind: PointerDeviceKind.touch);
-      await tester.pump(const Duration(milliseconds: 260));
+      // Single tap -> lazily initializes and starts playing.
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump();
       expect(resolveCalls, 1);
       expect(players.length, 1);
       expect(players.single.initialized, isTrue);
       expect(players.single.playing, isTrue);
-      expect(players.single.playFromStartCalls, 1);
+      expect(players.single.playCalls, 1);
 
-      // Releasing finger pauses video without exiting.
-      await hold.up();
+      // Simulate playback advancing to 5s, then tap again to pause.
+      players.single.advanceTo(const Duration(seconds: 5));
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump();
       expect(players.single.playing, isFalse);
       expect(players.single.pauseCalls, 1);
-      expect(zoomedVideoTransform(), findsOneWidget);
+      expect(players.single.position, const Duration(seconds: 5));
 
-      // Holding again replays from start without creating a new player.
-      final hold2 = await tester.startGesture(const Offset(400, 300), pointer: 31, kind: PointerDeviceKind.touch);
-      await tester.pump(const Duration(milliseconds: 260));
+      // Tap again -> resumes from 5s (NOT reset to 0).
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump();
-      expect(players.length, 1);
       expect(players.single.playing, isTrue);
-      expect(players.single.playFromStartCalls, 2);
-      await hold2.up();
-      await tester.pump();
-      expect(players.single.playing, isFalse);
+      expect(players.single.playCalls, 2);
+      expect(players.single.position, const Duration(seconds: 5));
 
-      // Swipe down exits and disposes the player.
+      // Drag progress bar to seek without exiting.
+      final scrubberRect = tester.getRect(find.byType(VideoScrubberBar));
+      final scrubStart = Offset(scrubberRect.left + scrubberRect.width * 0.5, scrubberRect.center.dy);
+      final scrub = await tester.startGesture(scrubStart, pointer: 33, kind: PointerDeviceKind.touch);
+      await scrub.moveTo(Offset(scrubberRect.left + scrubberRect.width * 0.75, scrubberRect.center.dy));
+      await tester.pump();
+      await scrub.up();
+      await tester.pump();
+      expect(zoomedVideoTransform(), findsOneWidget);
+      expect(players.single.seekCalls, greaterThan(0));
+      expect(players.single.position.inSeconds, greaterThan(5));
+
+      // Swipe down exits and disposes the player (resetting playback state).
       final swipe = await tester.startGesture(const Offset(400, 200), pointer: 32, kind: PointerDeviceKind.touch);
       await swipe.moveBy(const Offset(0, 120));
       await tester.pump();
@@ -410,7 +453,7 @@ void main() {
     }
   });
 
-  testWidgets('desktop video: spacebar plays from start, pauses, replays, and exit disposes player', (tester) async {
+  testWidgets('desktop video: spacebar toggles play/pause resuming from paused position, scrubber seeks, click outside exits', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     var resolveCalls = 0;
     final players = <_FakeVideoPlayback>[];
@@ -440,10 +483,11 @@ void main() {
       await tester.tap(find.text('Jun 2  10:00'));
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsOneWidget);
+      expect(find.byType(VideoScrubberBar), findsOneWidget);
       expect(resolveCalls, 0);
       expect(players, isEmpty);
 
-      // Press Space -> lazily loads and plays from start.
+      // Press Space -> lazily loads and plays.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
@@ -451,34 +495,49 @@ void main() {
       expect(resolveCalls, 1);
       expect(players.length, 1);
       expect(players.single.playing, isTrue);
-      expect(players.single.playFromStartCalls, 1);
+      expect(players.single.playCalls, 1);
 
-      // Press Space while playing -> pauses.
+      // Advance to 4s and press Space -> pauses at 4s.
+      players.single.advanceTo(const Duration(seconds: 4));
       await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(players.single.playing, isFalse);
       expect(players.single.pauseCalls, 1);
+      expect(players.single.position, const Duration(seconds: 4));
 
-      // Press Space again -> replays from start.
+      // Press Space again -> resumes from 4s.
       await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
       await tester.pump();
       expect(players.single.playing, isTrue);
-      expect(players.single.playFromStartCalls, 2);
+      expect(players.single.playCalls, 2);
+      expect(players.single.position, const Duration(seconds: 4));
 
-      // Press down and swipe down on macOS exits and disposes player.
-      final drag = await tester.startGesture(
-        const Offset(400, 200),
-        pointer: 40,
+      // Drag progress bar on desktop -> seeks without exiting.
+      final scrubberRect = tester.getRect(find.byType(VideoScrubberBar));
+      final scrub = await tester.startGesture(
+        Offset(scrubberRect.left + scrubberRect.width * 0.5, scrubberRect.center.dy),
+        pointer: 41,
         kind: PointerDeviceKind.mouse,
         buttons: kPrimaryMouseButton,
       );
-      await drag.moveBy(const Offset(0, 120));
+      await scrub.moveTo(Offset(scrubberRect.left + scrubberRect.width * 0.8, scrubberRect.center.dy));
       await tester.pump();
-      await drag.up();
+      await scrub.up();
+      await tester.pump();
+      expect(zoomedVideoTransform(), findsOneWidget);
+      expect(players.single.seekCalls, greaterThan(0));
+
+      // Click inside video does NOT exit.
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pumpAndSettle();
+      expect(zoomedVideoTransform(), findsOneWidget);
+
+      // Click outside video (blank top-left corner) exits and disposes player.
+      await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsNothing);
       expect(players.single.disposed, isTrue);
@@ -492,11 +551,18 @@ class _FakeVideoPlayback extends VideoPlayback {
   bool _initialized = false;
   bool _playing = false;
   bool _disposed = false;
-  int playFromStartCalls = 0;
+  Duration _position = Duration.zero;
+  int playCalls = 0;
   int pauseCalls = 0;
+  int seekCalls = 0;
   String? initializedPath;
 
   bool get disposed => _disposed;
+
+  void advanceTo(Duration pos) {
+    _position = pos;
+    notifyListeners();
+  }
 
   @override
   bool get initialized => _initialized;
@@ -511,7 +577,7 @@ class _FakeVideoPlayback extends VideoPlayback {
   String? get error => null;
 
   @override
-  Duration get position => const Duration(seconds: 2);
+  Duration get position => _position;
 
   @override
   Duration get duration => const Duration(seconds: 12);
@@ -527,8 +593,8 @@ class _FakeVideoPlayback extends VideoPlayback {
   }
 
   @override
-  Future<void> playFromStart() async {
-    playFromStartCalls++;
+  Future<void> play() async {
+    playCalls++;
     _playing = true;
     notifyListeners();
   }
@@ -537,6 +603,13 @@ class _FakeVideoPlayback extends VideoPlayback {
   Future<void> pause() async {
     pauseCalls++;
     _playing = false;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> seekTo(Duration position) async {
+    seekCalls++;
+    _position = position;
     notifyListeners();
   }
 

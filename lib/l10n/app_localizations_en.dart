@@ -195,23 +195,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewHintZoomMac =>
-      'Two fingers on trackpad to zoom & pan    Press and swipe down to return';
+      'Two fingers on trackpad to zoom & pan    Click outside to return';
 
   @override
   String get previewHintZoomPc =>
-      'Scroll to zoom    Right-drag to pan    Left-click to return';
+      'Scroll to zoom    Right-drag to pan    Click outside to return';
 
   @override
   String get previewHintVideoMobile =>
-      'Hold to play from start    Two fingers to zoom & pan    Swipe down to return';
+      'Tap to play/pause    Two fingers to zoom & pan    Swipe down to return';
 
   @override
   String get previewHintVideoMac =>
-      'Space to play from start    Two fingers on trackpad to zoom & pan    Press and swipe down to return';
+      'Space to play/pause    Two fingers on trackpad to zoom & pan    Click outside to return';
 
   @override
   String get previewHintVideoPc =>
-      'Space to play from start    Scroll to zoom    Right-drag to pan    Left-click to return';
+      'Space to play/pause    Scroll to zoom    Right-drag to pan    Click outside to return';
 
   @override
   String get videoBadge => 'Video';

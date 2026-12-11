@@ -15,6 +15,7 @@ import '../theme/app_theme.dart';
 import '../timeline/time_resolution.dart';
 import 'preview/polaroid_card.dart';
 import 'preview/slice_bar.dart';
+import 'preview/video_scrubber_bar.dart';
 import 'preview/video_session.dart';
 import 'preview/zoom_gesture_controller.dart';
 import 'preview/zoomed_media_view.dart';
@@ -57,6 +58,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   final Map<int, Offset> _pointers = {};
   final Set<String> _flipped = {};
   final GlobalKey _barKey = GlobalKey();
+  final GlobalKey _scrubberKey = GlobalKey();
   final ScrollController _sliceScroll = ScrollController();
   bool _revealedNewestSlice = false;
   int _sliceRevealTries = 0;
@@ -342,7 +344,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (asset == null || asset.kind != MediaKind.video) return false;
     if (event is KeyRepeatEvent) return true;
     if (event is KeyDownEvent) {
-      _video.toggleFromStart(asset);
+      _video.togglePlayPause(asset);
       return true;
     }
     return false;
@@ -403,6 +405,23 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (box == null || !box.hasSize) return false;
     final local = box.globalToLocal(global);
     return local.dx >= 0 && local.dy >= 0 && local.dx <= box.size.width && local.dy <= box.size.height;
+  }
+
+  bool _inScrubber(Offset global) {
+    final box = _scrubberKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return false;
+    final local = box.globalToLocal(global);
+    return local.dx >= 0 && local.dy >= 0 && local.dx <= box.size.width && local.dy <= box.size.height;
+  }
+
+  bool _insidePhoto(Offset global) {
+    if (_zoomId == null) return false;
+    final local = _globalToLocal(global);
+    final rect = _photoRect();
+    final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
+    final scale = (1 + (_zoom.scale - 1) * t) * (1 + (_zoom.dismissScale - 1) * t);
+    final hit = Rect.fromCenter(center: rect.center, width: rect.width * scale, height: rect.height * scale);
+    return hit.contains(local);
   }
 
   double _lerp(double a, double b, double t) => a + (b - a) * t;
@@ -516,6 +535,33 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                         ),
                       ),
                     if (_zoomId != null) _zoomed(),
+                    if (_zoomId != null && _zoomedAsset?.kind == MediaKind.video)
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 38,
+                        child: Opacity(
+                          opacity: (_pop.value.clamp(0.0, 1.0) * dismissFade).clamp(0.0, 1.0).toDouble(),
+                          child: Center(
+                            child: ConstrainedBox(
+                              key: _scrubberKey,
+                              constraints: const BoxConstraints(maxWidth: 520),
+                              child: VideoScrubberBar(
+                                asset: _zoomedAsset!,
+                                playback: _video.playbackFor(_zoomedAsset!.id),
+                                onTogglePlay: () {
+                                  final asset = _zoomedAsset;
+                                  if (asset != null && _photoReady) _video.togglePlayPause(asset);
+                                },
+                                onSeek: (target) {
+                                  final asset = _zoomedAsset;
+                                  if (asset != null && _photoReady) _video.seekTo(asset, target);
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     Positioned(
                       left: 0,
                       right: 0,
@@ -631,6 +677,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final secondary = (event.buttons & kSecondaryMouseButton) != 0;
     if (secondary) {
       if (_zoomId != null) {
+        if (_inScrubber(event.position)) return;
         if (_isPC && _photoReady) _zoom.startRightPan(event.pointer, event.position);
         return;
       }
@@ -642,6 +689,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       return;
     }
     if (_inBar(event.position) && _zoomId == null) return;
+    if (_zoomId != null && _inScrubber(event.position)) return;
     _pointers[event.pointer] = event.position;
     if (_pointers.length == 1) {
       _dragged = false;
@@ -649,7 +697,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       _travel = 0;
       _zoom.onSinglePrimaryDown(event);
       _cancelHold();
-      _video.cancelHold();
       _cancelSnap();
       if (_zoomId == null && _spread.value >= 0.98) {
         final id = _hitCard(event.position);
@@ -661,25 +708,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
             _toggleFlip(id);
           });
         }
-      } else if (_isMobile && _photoReady) {
-        final asset = _zoomedAsset;
-        if (asset != null && asset.kind == MediaKind.video) {
-          final targetId = _zoomId;
-          _video.scheduleHoldPlay(
-            asset: asset,
-            canStart: () =>
-                mounted &&
-                _zoomId == targetId &&
-                _pointers.length == 1 &&
-                !_zoom.usedMultiTouch &&
-                !_zoom.dismissing &&
-                _travel < 8,
-          );
-        }
       }
     }
     if (_pointers.length >= 2) {
-      _video.cancelHold();
       _cancelHold();
       _zoom.onMultiTouchDown(photoReady: _photoReady, localPoints: _localPointerList());
     }
@@ -699,10 +730,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     _pointers[event.pointer] = event.position;
     final delta = event.position - previous;
     _travel += delta.distance;
-    if (_travel >= 8) {
-      _cancelHold();
-      if (!_video.isHolding) _video.cancelHold(pauseIfPlaying: false);
-    }
+    if (_travel >= 8) _cancelHold();
     if (_pointers.length >= 2 && _photoReady) {
       if (_zoom.updatePinch(
         localPoints: _localPointerList(),
@@ -718,8 +746,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
         if (_travel >= 8) _dragged = true;
         return;
       }
-      if (_isMobile || _isMacOS) {
-        if (_video.isHolding || _pointers.length != 1) return;
+      if (_isMobile) {
+        if (_pointers.length != 1) return;
         if (_zoom.updateSingleSwipeDown(event)) {
           _dragged = true;
         } else if (_travel >= 8) {
@@ -743,31 +771,37 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final wasDrag = _dragged || _travel >= 8;
     final held = _held;
     final wasDismissing = _zoom.dismissing;
-    final wasVideoHold = _video.isHolding;
     _pointers.remove(event.pointer);
     _zoom.onPointersChanged(photoReady: _photoReady, remainingLocalPoints: _localPointerList());
-    if (_pointers.isEmpty) _video.cancelHold();
     _cancelHold();
     if (_zoomId == null && _pointers.isEmpty) _snapOffset();
     if (_spread.value < 0.98) return;
     if (_zoomId != null) {
-      if (_pointers.isNotEmpty || wasVideoHold) return;
+      if (_pointers.isNotEmpty) return;
       final reduce = MediaQuery.disableAnimationsOf(context);
       if (!_photoReady) {
         _zoom.finishDismissAttempt(disableAnimations: reduce);
         return;
       }
-      if (_isMobile || _isMacOS) {
+      if (_isMobile) {
         if (wasDismissing) {
           if (_zoom.shouldCommitDismiss(event)) {
             _leavePhoto();
           } else {
             _zoom.finishDismissAttempt(disableAnimations: reduce);
           }
+          return;
+        }
+        if (!wasDrag && !held && event is PointerUpEvent) {
+          final asset = _zoomedAsset;
+          if (asset != null && asset.kind == MediaKind.video) {
+            _video.togglePlayPause(asset);
+          }
         }
         return;
       }
-      if (!wasDrag && !held && event is PointerUpEvent) {
+      // Desktop (macOS & PC): click outside the photo/video exits preview.
+      if (!wasDrag && !held && event is PointerUpEvent && !_insidePhoto(event.position)) {
         _leavePhoto();
       }
       return;
@@ -811,7 +845,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (_spread.value < 0.98) return;
     if (_inBar(event.position) && _zoomId == null) return;
     if (_zoomId != null) {
-      if (!_photoReady) return;
+      if (!_photoReady || _inScrubber(event.position)) return;
       _zoom.onScrollZoom(
         scrollDeltaDy: event.scrollDelta.dy,
         localFocal: _globalToLocal(event.position),
@@ -831,7 +865,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   void _panZoomStart(PointerPanZoomStartEvent event) {
-    if (_spread.value < 0.98 || (_inBar(event.position) && _zoomId == null)) {
+    if (_spread.value < 0.98 ||
+        (_inBar(event.position) && _zoomId == null) ||
+        (_zoomId != null && _inScrubber(event.position))) {
       _panZoomActive = false;
       return;
     }

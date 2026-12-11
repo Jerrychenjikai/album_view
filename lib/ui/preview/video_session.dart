@@ -10,7 +10,8 @@ import '../video_playback.dart';
 ///
 /// Nothing is loaded when a video is merely visible in the grid or even opened
 /// for static inspection; the file path is resolved and `VideoPlayback` is
-/// created only when playback is explicitly triggered.
+/// created only when playback or scrubbing is explicitly triggered. Playback
+/// resumes from the last paused position until [clear] is called on exit.
 class VideoSession extends ChangeNotifier {
   final Future<String?> Function(MediaAsset asset)? resolveOriginal;
   final VideoPlayback Function() playbackFactory;
@@ -19,8 +20,7 @@ class VideoSession extends ChangeNotifier {
   String? _assetId;
   int _ticket = 0;
   bool _wantPlay = false;
-  bool _holdPlaying = false;
-  Timer? _holdTimer;
+  Duration? _pendingSeek;
   bool _disposed = false;
 
   VideoSession({
@@ -29,8 +29,6 @@ class VideoSession extends ChangeNotifier {
   }) : playbackFactory = playbackFactory ?? PlatformVideoPlayback.new;
 
   VideoPlayback? playbackFor(String assetId) => _assetId == assetId ? _playback : null;
-
-  bool get isHolding => _holdPlaying;
 
   bool get isPlaying => _playback?.playing ?? false;
 
@@ -44,54 +42,57 @@ class VideoSession extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  /// Starts a mobile long-press timer that triggers `playFromStart` if the
-  /// finger stays motionless for 220ms.
-  void scheduleHoldPlay({
-    required MediaAsset asset,
-    required bool Function() canStart,
-  }) {
-    cancelHold();
-    _holdTimer = Timer(const Duration(milliseconds: 220), () {
-      if (_disposed || !canStart()) return;
-      _holdPlaying = true;
-      playFromStart(asset);
-    });
-  }
-
-  /// Cancels any pending mobile hold timer and pauses if currently hold-playing.
-  void cancelHold({bool pauseIfPlaying = true}) {
-    _holdTimer?.cancel();
-    _holdTimer = null;
-    if (_holdPlaying) {
-      _holdPlaying = false;
-      if (pauseIfPlaying) pause();
-    }
-  }
-
-  /// Toggles playback for desktop Spacebar: pauses if playing, otherwise plays
-  /// from the beginning.
-  Future<void> toggleFromStart(MediaAsset asset) async {
+  /// Toggles playback: pauses if playing, otherwise resumes from the last
+  /// paused position (or starts from 0 if not yet initialized / at end).
+  Future<void> togglePlayPause(MediaAsset asset) async {
     if (isPlaying) {
       pause();
     } else {
-      await playFromStart(asset);
+      await play(asset);
     }
   }
 
-  Future<void> playFromStart(MediaAsset asset) async {
+  Future<void> play(MediaAsset asset) async {
     if (_disposed || asset.kind != MediaKind.video) return;
     _wantPlay = true;
 
     final existing = _playback;
     if (existing != null && _assetId == asset.id) {
       if (existing.initialized) {
-        await existing.playFromStart();
+        final pending = _pendingSeek;
+        if (pending != null) {
+          _pendingSeek = null;
+          await existing.seekTo(pending);
+        }
+        if (!_disposed && _wantPlay) {
+          await existing.play();
+        }
       }
       return;
     }
 
+    await _ensureInitialized(asset);
+  }
+
+  Future<void> seekTo(MediaAsset asset, Duration target) async {
+    if (_disposed || asset.kind != MediaKind.video) return;
+    final clamped = target < Duration.zero ? Duration.zero : target;
+    final existing = _playback;
+    if (existing != null && _assetId == asset.id) {
+      if (existing.initialized) {
+        _pendingSeek = null;
+        await existing.seekTo(clamped);
+      } else {
+        _pendingSeek = clamped;
+      }
+      return;
+    }
+    _pendingSeek = clamped;
+    await _ensureInitialized(asset);
+  }
+
+  Future<void> _ensureInitialized(MediaAsset asset) async {
     _disposePlayerOnly();
-    _wantPlay = true;
     final ticket = ++_ticket;
     final id = asset.id;
 
@@ -116,8 +117,16 @@ class VideoSession extends ChangeNotifier {
       if (identical(_playback, playback)) _disposePlayerOnly();
       return;
     }
-    if (_wantPlay && playback.initialized) {
-      await playback.playFromStart();
+    if (!playback.initialized) return;
+
+    final pending = _pendingSeek;
+    if (pending != null) {
+      _pendingSeek = null;
+      await playback.seekTo(pending);
+      if (_disposed || ticket != _ticket) return;
+    }
+    if (_wantPlay) {
+      await playback.play();
     }
   }
 
@@ -126,12 +135,10 @@ class VideoSession extends ChangeNotifier {
     _playback?.pause();
   }
 
-  /// Stops playback and releases the underlying player immediately.
+  /// Stops playback, resets position state, and releases the underlying player.
   void clear() {
     _wantPlay = false;
-    _holdTimer?.cancel();
-    _holdTimer = null;
-    _holdPlaying = false;
+    _pendingSeek = null;
     _disposePlayerOnly();
   }
 

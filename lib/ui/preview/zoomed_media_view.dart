@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../../models/media_asset.dart';
 import '../../theme/app_theme.dart';
 import '../video_playback.dart';
@@ -35,31 +34,18 @@ class OriginalPhotoView extends StatelessWidget {
   }
 }
 
-/// Poster frame + on-demand video surface + playback status HUD for opened videos.
+/// Poster frame + on-demand video surface for opened videos.
 class OriginalVideoView extends StatelessWidget {
   final MediaAsset asset;
   final VideoPlayback? playback;
 
   const OriginalVideoView({super.key, required this.asset, required this.playback});
 
-  String _format(Duration d) {
-    final total = d.inSeconds < 0 ? 0 : d.inSeconds;
-    final m = total ~/ 60;
-    final s = (total % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
     final player = playback;
     final initialized = player != null && player.initialized;
-    final playing = player != null && player.playing;
     final loading = player != null && player.loading;
-    final total = initialized && player.duration > Duration.zero ? player.duration : (asset.duration ?? Duration.zero);
-    final pos = initialized ? player.position : Duration.zero;
-    final progress = total.inMilliseconds > 0
-        ? (pos.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0).toDouble()
-        : 0.0;
 
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -82,51 +68,6 @@ class OriginalVideoView extends StatelessWidget {
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2, color: DeskColors.paper),
-                ),
-              ),
-            ),
-          Positioned(
-            left: 10,
-            bottom: 12,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xCC1C1814),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    size: 14,
-                    color: DeskColors.paper,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    playing && total > Duration.zero
-                        ? '${_format(pos)} / ${_format(total)}'
-                        : (asset.durationLabel.isEmpty
-                            ? AppLocalizations.of(context).videoBadge
-                            : asset.durationLabel),
-                    style: const TextStyle(color: DeskColors.paper, fontSize: 11, fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (playing && total > Duration.zero)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 3,
-              child: ColoredBox(
-                color: const Color(0x44FFFFFF),
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: progress,
-                  child: const ColoredBox(color: DeskColors.amber),
                 ),
               ),
             ),
