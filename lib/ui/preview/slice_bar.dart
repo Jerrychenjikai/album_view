@@ -22,12 +22,13 @@ class PreviewSliceBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
     return IgnorePointer(
       ignoring: ignoring,
       child: ListView.separated(
         controller: controller,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: EdgeInsets.only(left: 12 + safe.left, right: 12 + safe.right),
         itemCount: slices.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {

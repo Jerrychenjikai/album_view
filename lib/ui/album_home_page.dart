@@ -93,74 +93,73 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          body: SafeArea(
-            child: Stack(
-                  children: [
-                    Column(
-                      children: [
-                        _Toolbar(
+          body: Stack(
+            children: [
+              Column(
+                children: [
+                  _Toolbar(
+                    controller: controller,
+                    track: _track,
+                    onFolder: _editFolder,
+                    shareArmed: _shareArmed,
+                    onShare: _onPhone ? _toggleShare : null,
+                  ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, boardConstraints) {
+                        final safeBottom = MediaQuery.paddingOf(context).bottom;
+                        final track = (boardConstraints.maxHeight - safeBottom - TimelineMetrics.rulerHeight - 16)
+                            .clamp(1.0, 10000.0)
+                            .toDouble();
+                        if ((track - _track).abs() > 1) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && (_track - track).abs() > 1) setState(() => _track = track);
+                          });
+                        }
+                        final batches = _layout(track);
+                        return TimelineBoard(
                           controller: controller,
-                          track: _track,
-                          onFolder: _editFolder,
+                          trackHeight: track,
+                          viewWidth: boardConstraints.maxWidth,
+                          batches: batches,
                           shareArmed: _shareArmed,
-                          onShare: _onPhone ? _toggleShare : null,
-                        ),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, boardConstraints) {
-                              final track = (boardConstraints.maxHeight - TimelineMetrics.rulerHeight - 16)
-                                  .clamp(1.0, 10000.0)
-                                  .toDouble();
-                              if ((track - _track).abs() > 1) {
-                                WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (mounted && (_track - track).abs() > 1) setState(() => _track = track);
-                                });
-                              }
-                              final batches = _layout(track);
-                              return TimelineBoard(
-                                controller: controller,
-                                trackHeight: track,
-                                viewWidth: boardConstraints.maxWidth,
-                                batches: batches,
-                                shareArmed: _shareArmed,
-                                onShareBatch: _tryShare,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
+                          onShareBatch: _tryShare,
+                        );
+                      },
                     ),
-                    if (controller.previewItems.isNotEmpty)
-                      Positioned.fill(
-                        child: BatchPreview(
-                          items: controller.previewItems,
-                          rows: TimelineMetrics.laneCount(_track),
-                          resolution: controller.resolutionFor(_track),
-                          originGlobal: controller.previewOrigin,
-                          onClose: controller.closePreview,
-                          locateLabel: _onPhone
-                              ? AppLocalizations.of(context).locateInAlbum
-                              : AppLocalizations.of(context).locateInFolder,
-                          resolveOriginal: controller.loader.materializeOriginal,
-                          onReveal: _revealAsset,
-                          onFocusPage: controller.prioritizeThumbs,
-                        ),
-                      ),
-                    if (_shareBatch != null)
-                      Positioned.fill(
-                        child: ShareSheet(
-                          items: _shareItems(),
-                          originGlobal: _shareOrigin,
-                          onNeedThumbs: controller.prioritizeThumbs,
-                          resolveOriginal: controller.loader.materializeOriginal,
-                          onClose: () => setState(() {
-                            _shareBatch = null;
-                            _shareOrigin = null;
-                          }),
-                        ),
-                      ),
-                  ],
+                  ),
+                ],
+              ),
+              if (controller.previewItems.isNotEmpty)
+                Positioned.fill(
+                  child: BatchPreview(
+                    items: controller.previewItems,
+                    rows: TimelineMetrics.laneCount(_track),
+                    resolution: controller.resolutionFor(_track),
+                    originGlobal: controller.previewOrigin,
+                    onClose: controller.closePreview,
+                    locateLabel: _onPhone
+                        ? AppLocalizations.of(context).locateInAlbum
+                        : AppLocalizations.of(context).locateInFolder,
+                    resolveOriginal: controller.loader.materializeOriginal,
+                    onReveal: _revealAsset,
+                    onFocusPage: controller.prioritizeThumbs,
+                  ),
                 ),
+              if (_shareBatch != null)
+                Positioned.fill(
+                  child: ShareSheet(
+                    items: _shareItems(),
+                    originGlobal: _shareOrigin,
+                    onNeedThumbs: controller.prioritizeThumbs,
+                    resolveOriginal: controller.loader.materializeOriginal,
+                    onClose: () => setState(() {
+                      _shareBatch = null;
+                      _shareOrigin = null;
+                    }),
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -350,111 +349,122 @@ class _Toolbar extends StatelessWidget {
     final allowFolder = controller.loader.canConfigureFolder && !mobile;
     final sourceText = controller.localizedSourceLabel(l10n);
     final errorText = controller.localizedError(l10n);
+    final safe = MediaQuery.paddingOf(context);
+    final horizontalPadding = EdgeInsets.only(left: 16 + safe.left, right: 8 + safe.right);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      padding: EdgeInsets.only(top: 8 + safe.top, bottom: 8),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: DeskColors.line)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(l10n.appTitle, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.2)),
-              const Spacer(),
-              if (controller.limitsImportByDate) _ImportYearsMenu(controller: controller),
-              Text(resolution.localizedScaleLabel(l10n), style: const TextStyle(color: DeskColors.muted, fontSize: 13)),
-              const SizedBox(width: 4),
-              _IconButton(
-                tooltip: l10n.todayTooltip,
-                label: l10n.today,
-                onPressed: () => controller.revealToday(MediaQuery.sizeOf(context).width),
-              ),
-              if (allowFolder)
-                _IconButton(
-                  tooltip: defaultTargetPlatform == TargetPlatform.macOS ? l10n.chooseFolderTooltip : l10n.photoFolderTooltip,
-                  label: l10n.sourceLabel,
-                  onPressed: onFolder,
+          Padding(
+            padding: horizontalPadding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(l10n.appTitle, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: 1.2)),
+                    const Spacer(),
+                    if (controller.limitsImportByDate) _ImportYearsMenu(controller: controller),
+                    Text(resolution.localizedScaleLabel(l10n), style: const TextStyle(color: DeskColors.muted, fontSize: 13)),
+                    const SizedBox(width: 4),
+                    _IconButton(
+                      tooltip: l10n.todayTooltip,
+                      label: l10n.today,
+                      onPressed: () => controller.revealToday(MediaQuery.sizeOf(context).width),
+                    ),
+                    if (allowFolder)
+                      _IconButton(
+                        tooltip: defaultTargetPlatform == TargetPlatform.macOS ? l10n.chooseFolderTooltip : l10n.photoFolderTooltip,
+                        label: l10n.sourceLabel,
+                        onPressed: onFolder,
+                      ),
+                    if (allowFolder)
+                      _IconButton(
+                        tooltip: l10n.updateTooltip,
+                        label: l10n.updateLabel,
+                        onPressed: () => controller.reload(refresh: true),
+                      ),
+                    if (!controller.loading && (errorText != null || controller.master.isEmpty))
+                      _IconButton(tooltip: l10n.reloadTooltip, label: l10n.reloadLabel, onPressed: () => controller.reload()),
+                    if (onShare != null && !shareArmed)
+                      _IconButton(tooltip: l10n.shareTooltip, label: l10n.shareLabel, onPressed: onShare!),
+                  ],
                 ),
-              if (allowFolder)
-                _IconButton(
-                  tooltip: l10n.updateTooltip,
-                  label: l10n.updateLabel,
-                  onPressed: () => controller.reload(refresh: true),
-                ),
-              if (!controller.loading && (errorText != null || controller.master.isEmpty))
-                _IconButton(tooltip: l10n.reloadTooltip, label: l10n.reloadLabel, onPressed: () => controller.reload()),
-              if (onShare != null && !shareArmed)
-                _IconButton(tooltip: l10n.shareTooltip, label: l10n.shareLabel, onPressed: onShare!),
-            ],
+                if (onShare != null && shareArmed)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(l10n.tapBatchToShare, style: const TextStyle(color: DeskColors.amber, fontSize: 13)),
+                        TextButton(
+                          onPressed: onShare,
+                          style: TextButton.styleFrom(
+                            foregroundColor: DeskColors.paper,
+                            minimumSize: const Size(44, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
+                          child: Text(l10n.cancel),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (controller.loading)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, right: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: LinearProgressIndicator(
+                            value: controller.scanFraction,
+                            minHeight: 4,
+                            color: DeskColors.amber,
+                            backgroundColor: DeskColors.line,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          controller.localizedScanLabel(l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: DeskColors.muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (!controller.loading && sourceText.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, right: 8),
+                    child: Text(
+                      sourceText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: DeskColors.muted, fontSize: 12),
+                    ),
+                  ),
+                if (errorText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, right: 8),
+                    child: Text(
+                      errorText,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Color(0xFFE07A62), fontSize: 12, height: 1.35),
+                    ),
+                  ),
+              ],
+            ),
           ),
-          if (onShare != null && shareArmed)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(l10n.tapBatchToShare, style: const TextStyle(color: DeskColors.amber, fontSize: 13)),
-                  TextButton(
-                    onPressed: onShare,
-                    style: TextButton.styleFrom(
-                      foregroundColor: DeskColors.paper,
-                      minimumSize: const Size(44, 36),
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                    ),
-                    child: Text(l10n.cancel),
-                  ),
-                ],
-              ),
-            ),
-          if (controller.loading)
-            Padding(
-              padding: const EdgeInsets.only(top: 8, right: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(
-                      value: controller.scanFraction,
-                      minHeight: 4,
-                      color: DeskColors.amber,
-                      backgroundColor: DeskColors.line,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    controller.localizedScanLabel(l10n),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: DeskColors.muted, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          if (!controller.loading && sourceText.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, right: 8),
-              child: Text(
-                sourceText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: DeskColors.muted, fontSize: 12),
-              ),
-            ),
-          if (errorText != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4, right: 8),
-              child: Text(
-                errorText,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFE07A62), fontSize: 12, height: 1.35),
-              ),
-            ),
           const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: horizontalPadding,
             child: Row(
               children: [
                 for (final range in QuickRange.values)

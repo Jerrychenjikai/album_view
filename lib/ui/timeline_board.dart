@@ -307,13 +307,16 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
             ],
             if (!widget.controller.loading && widget.batches.isEmpty)
               Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-                    child: Text(
-                      _emptyCopy(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: DeskColors.muted, fontSize: 13, height: 1.45),
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+                      child: Text(
+                        _emptyCopy(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: DeskColors.muted, fontSize: 13, height: 1.45),
+                      ),
                     ),
                   ),
                 ),

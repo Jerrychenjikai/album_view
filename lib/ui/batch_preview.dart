@@ -206,9 +206,18 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
 
   List<Offset> _localPointerList() => _pointers.values.map(_globalToLocal).toList();
 
-  bool _showCard(int index, int rows, double stride, double cardW, double offset, double width, double t) {
+  bool _showCard(
+    int index,
+    int rows,
+    double stride,
+    double cardW,
+    double startInset,
+    double offset,
+    double width,
+    double t,
+  ) {
     final col = index ~/ rows;
-    final x = 28 + col * stride + cardW / 2 - offset;
+    final x = startInset + col * stride + cardW / 2 - offset;
     final onScreen = x > -cardW * 1.4 && x < width + cardW * 1.4;
     if (onScreen) return true;
     return t < 0.98 && index < rows * 6;
@@ -222,8 +231,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     required double cardH,
     required double gap,
     required double gridH,
+    required double startInset,
     required double offset,
     required double topInset,
+    required double bottomInset,
     required int count,
     required List<MediaAsset> page,
     required Offset origin,
@@ -233,9 +244,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final asset = page[index];
     final col = index ~/ rows;
     final row = index % rows;
-    final usable = constraints.maxHeight - topInset;
+    final usable = constraints.maxHeight - topInset - bottomInset;
     final target = Offset(
-      28 + col * stride + cardW / 2 - offset,
+      startInset + col * stride + cardW / 2 - offset,
       topInset + (usable - gridH) / 2 + row * (cardH + gap) + cardH / 2,
     );
     final depth = math.min(3, math.max(0, count - 1 - index));
@@ -452,16 +463,22 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     final blur = 8 * Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0)) * dismissFade;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final safe = MediaQuery.paddingOf(context);
         final gap = 16.0;
         final bar = showBar ? 52.0 : 0.0;
-        final cardH = ((constraints.maxHeight - 36 - bar - gap * (rows - 1)) / rows).clamp(120.0, 440.0).toDouble();
+        final topInset = safe.top + bar;
+        final bottomInset = safe.bottom;
+        final usableHeight = (constraints.maxHeight - topInset - bottomInset).clamp(1.0, 10000.0).toDouble();
+        final cardH = ((usableHeight - 36 - gap * (rows - 1)) / rows).clamp(120.0, 440.0).toDouble();
         final cardW = cardH * 142 / 172;
         _view = Size(constraints.maxWidth, constraints.maxHeight);
         final stride = cardW + 20;
         _stride = stride;
         final columnCount = (page.length / rows).ceil();
         final gridH = rows * cardH + (rows - 1) * gap;
-        _maxOffset = math.max(0.0, 36 + columnCount * stride - constraints.maxWidth);
+        final startInset = 28.0 + safe.left;
+        final endInset = 28.0 + safe.right;
+        _maxOffset = math.max(0.0, startInset + endInset - 20 + columnCount * stride - constraints.maxWidth);
         final offset = _offset.clamp(0.0, _maxOffset);
         final t = Curves.easeOutCubic.transform(_spread.value.clamp(0.0, 1.0));
         final origin = _localOrigin(constraints);
@@ -485,7 +502,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                 child: Stack(
                   children: [
                     for (var index = 0; index < page.length; index++)
-                      if (_showCard(index, rows, stride, cardW, offset, constraints.maxWidth, t))
+                      if (_showCard(index, rows, stride, cardW, startInset, offset, constraints.maxWidth, t))
                         _placedCard(
                           index: index,
                           rows: rows,
@@ -494,8 +511,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           cardH: cardH,
                           gap: gap,
                           gridH: gridH,
+                          startInset: startInset,
                           offset: offset,
-                          topInset: bar,
+                          topInset: topInset,
+                          bottomInset: bottomInset,
                           count: page.length,
                           page: page,
                           origin: origin,
@@ -516,7 +535,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                     if (showBar)
                       Positioned(
                         key: _barKey,
-                        top: 8,
+                        top: safe.top + 8,
                         left: 0,
                         right: 0,
                         height: 40,
@@ -537,9 +556,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                     if (_zoomId != null) _zoomed(),
                     if (_zoomId != null && _zoomedAsset?.kind == MediaKind.video)
                       Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 38,
+                        left: 16 + safe.left,
+                        right: 16 + safe.right,
+                        bottom: 38 + safe.bottom,
                         child: Opacity(
                           opacity: (_pop.value.clamp(0.0, 1.0) * dismissFade).clamp(0.0, 1.0).toDouble(),
                           child: Center(
@@ -563,9 +582,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                         ),
                       ),
                     Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 14,
+                      left: safe.left,
+                      right: safe.right,
+                      bottom: 14 + safe.bottom,
                       child: IgnorePointer(
                         child: Opacity(
                           opacity: t,
