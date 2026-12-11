@@ -407,31 +407,31 @@ abstract class AppLocalizations {
   /// No description provided for @previewHintZoomMac.
   ///
   /// In en, this message translates to:
-  /// **'Two fingers on trackpad to zoom & pan    Press and swipe down to return'**
+  /// **'Two fingers on trackpad to zoom & pan    Click outside to return'**
   String get previewHintZoomMac;
 
   /// No description provided for @previewHintZoomPc.
   ///
   /// In en, this message translates to:
-  /// **'Scroll to zoom    Right-drag to pan    Left-click to return'**
+  /// **'Scroll to zoom    Right-drag to pan    Click outside to return'**
   String get previewHintZoomPc;
 
   /// No description provided for @previewHintVideoMobile.
   ///
   /// In en, this message translates to:
-  /// **'Hold to play from start    Two fingers to zoom & pan    Swipe down to return'**
+  /// **'Tap to play/pause    Two fingers to zoom & pan    Swipe down to return'**
   String get previewHintVideoMobile;
 
   /// No description provided for @previewHintVideoMac.
   ///
   /// In en, this message translates to:
-  /// **'Space to play from start    Two fingers on trackpad to zoom & pan    Press and swipe down to return'**
+  /// **'Space to play/pause    Two fingers on trackpad to zoom & pan    Click outside to return'**
   String get previewHintVideoMac;
 
   /// No description provided for @previewHintVideoPc.
   ///
   /// In en, this message translates to:
-  /// **'Space to play from start    Scroll to zoom    Right-drag to pan    Left-click to return'**
+  /// **'Space to play/pause    Scroll to zoom    Right-drag to pan    Click outside to return'**
   String get previewHintVideoPc;
 
   /// No description provided for @videoBadge.
