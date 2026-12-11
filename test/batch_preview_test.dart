@@ -112,6 +112,61 @@ void main() {
     expect(afterScrollX, lessThan(initialX));
   });
 
+  testWidgets('horizontal drag snaps to adjacent photo at 30% stride threshold', (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        BatchPreview(
+          items: _assets(20),
+          rows: 1,
+          resolution: TimeResolution.day,
+          onClose: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final firstCard = find.text('Jun 2  10:00');
+    final secondCard = find.text('Jun 2  10:01');
+    expect(firstCard, findsOneWidget);
+    expect(secondCard, findsOneWidget);
+
+    final initialFirstX = tester.getTopLeft(firstCard).dx;
+    final stride = tester.getTopLeft(secondCard).dx - initialFirstX;
+    expect(stride, greaterThan(100));
+
+    // Swipe left by 25% (< 30%): snaps back to first photo.
+    final shortForward = await tester.startGesture(const Offset(500, 300), pointer: 50, kind: PointerDeviceKind.touch);
+    await shortForward.moveBy(Offset(-stride * 0.25, 0));
+    await tester.pump();
+    await shortForward.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(firstCard).dx, closeTo(initialFirstX, 0.5));
+
+    // Swipe left by 35% (>= 30% and < 50%): snaps forward to second photo.
+    final forward = await tester.startGesture(const Offset(500, 300), pointer: 51, kind: PointerDeviceKind.touch);
+    await forward.moveBy(Offset(-stride * 0.35, 0));
+    await tester.pump();
+    await forward.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(secondCard).dx, closeTo(initialFirstX, 0.5));
+
+    // Swipe right by 25% (< 30%): stays on second photo.
+    final shortBackward = await tester.startGesture(const Offset(300, 300), pointer: 52, kind: PointerDeviceKind.touch);
+    await shortBackward.moveBy(Offset(stride * 0.25, 0));
+    await tester.pump();
+    await shortBackward.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(secondCard).dx, closeTo(initialFirstX, 0.5));
+
+    // Swipe right by 35% (>= 30% and < 50%): snaps back to first photo.
+    final backward = await tester.startGesture(const Offset(300, 300), pointer: 53, kind: PointerDeviceKind.touch);
+    await backward.moveBy(Offset(stride * 0.35, 0));
+    await tester.pump();
+    await backward.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(firstCard).dx, closeTo(initialFirstX, 0.5));
+  });
+
   Finder zoomedTransform() => find.byWidgetPredicate(
         (w) => w is Transform && w.transform.storage[0] > 0 && w.child is OriginalPhotoView,
       );

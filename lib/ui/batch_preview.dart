@@ -71,6 +71,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   bool _panZoomActive = false;
   Size _view = Size.zero;
   double _offset = 0;
+  double? _snapStartOffset;
   double _maxOffset = 0;
   double _stride = 1;
   int _snapGen = 0;
@@ -545,6 +546,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           controller: _sliceScroll,
                           ignoring: _zoomId != null,
                           onSelect: (slice) {
+                            _cancelSnap();
+                            _snapStartOffset = null;
                             setState(() {
                               _sliceId = slice.id;
                               _offset = 0;
@@ -717,6 +720,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       _zoom.onSinglePrimaryDown(event);
       _cancelHold();
       _cancelSnap();
+      if (_zoomId == null) _snapStartOffset = _offset;
       if (_zoomId == null && _spread.value >= 0.98) {
         final id = _hitCard(event.position);
         if (id != null) {
@@ -877,6 +881,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
         ? event.scrollDelta.dx
         : event.scrollDelta.dy;
     if (delta == 0) return;
+    _snapStartOffset ??= _offset;
     setState(() {
       _offset = (_offset + delta).clamp(0.0, _maxOffset);
     });
@@ -894,6 +899,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     _zoom.onTrackpadStart();
     _cancelHold();
     _cancelSnap();
+    if (_zoomId == null) _snapStartOffset = _offset;
   }
 
   void _panZoomUpdate(PointerPanZoomUpdateEvent event) {
@@ -922,20 +928,27 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     if (_zoomId == null) _snapOffset();
   }
 
+  static const double _snapThreshold = 0.3;
+
   void _cancelSnap() {
     _snapGen += 1;
     _snapWait?.cancel();
+    _snapWait = null;
   }
 
   void _scheduleSnap() {
     _cancelSnap();
     _snapWait = Timer(const Duration(milliseconds: 90), () {
+      _snapWait = null;
       if (mounted) _snapOffset();
     });
   }
 
   void _snapOffset() {
-    final target = _nearestPhotoEdge(_offset, _stride, _maxOffset);
+    final startOffset = _snapStartOffset;
+    _snapStartOffset = null;
+    final delta = startOffset == null ? 0.0 : _offset - startOffset;
+    final target = _nearestPhotoEdge(_offset, _stride, _maxOffset, delta: delta);
     if ((target - _offset).abs() < 0.5) return;
     if (MediaQuery.disableAnimationsOf(context)) {
       setState(() => _offset = target);
@@ -954,10 +967,20 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     tick();
   }
 
-  double _nearestPhotoEdge(double offset, double stride, double max) {
+  double _nearestPhotoEdge(double offset, double stride, double max, {double delta = 0}) {
     if (stride <= 1 || max <= 0) return 0;
-    final snapped = (offset / stride).round() * stride;
-    final clamped = snapped.clamp(0.0, max);
-    return (max - offset).abs() <= (clamped - offset).abs() ? max : clamped;
+    final clampedOffset = offset.clamp(0.0, max);
+    final index = (clampedOffset / stride).floor();
+    final lower = (index * stride).clamp(0.0, max);
+    final upper = ((index + 1) * stride).clamp(0.0, max);
+    final span = upper - lower;
+    if (span <= 0) return lower;
+    if (delta > 0) {
+      return (clampedOffset - lower) >= span * _snapThreshold - 1e-9 ? upper : lower;
+    }
+    if (delta < 0) {
+      return (upper - clampedOffset) >= span * _snapThreshold - 1e-9 ? lower : upper;
+    }
+    return (clampedOffset - lower) <= (upper - clampedOffset) ? lower : upper;
   }
 }
