@@ -291,7 +291,7 @@ class LunarHoliday extends Holiday {
 
 /// Astronomical calculation engine for the 24 Chinese solar terms (二十四节气).
 /// Computes the exact date in China Standard Time (UTC+8) when the Sun's
-/// apparent ecliptic longitude reaches a target angle (e.g., 135° for 立秋, 270° for 冬至).
+/// apparent ecliptic longitude reaches a target angle (e.g., 0° for 春分, 180° for 秋分, 270° for 冬至).
 class SolarTermCalendar {
   const SolarTermCalendar._();
 
@@ -349,7 +349,7 @@ class SolarTermCalendar {
   }
 }
 
-/// A holiday based on one of the 24 Chinese solar terms (二十四节气), e.g. 立秋、冬至.
+/// A holiday based on one of the 24 Chinese solar terms (二十四节气), e.g. 春分、夏至、秋分、冬至.
 class SolarTermHoliday extends Holiday {
   @override
   final String id;
@@ -362,7 +362,7 @@ class SolarTermHoliday extends Holiday {
   @override
   final int stickerCount;
 
-  /// Target solar ecliptic longitude in degrees (e.g., 135.0 for 立秋, 270.0 for 冬至).
+  /// Target solar ecliptic longitude in degrees (e.g., 0.0 for 春分, 90.0 for 夏至, 180.0 for 秋分, 270.0 for 冬至).
   final double longitudeDegrees;
 
   const SolarTermHoliday({
@@ -476,13 +476,6 @@ class HolidayRegistry {
       lunarMonth: 1,
       lunarDay: 1,
     ),
-    const SolarTermHoliday(
-      id: 'start_of_spring',
-      name: '立春',
-      assetPrefix: 'start_of_spring',
-      assetAliases: ['lichun'],
-      longitudeDegrees: 315.0,
-    ),
     const LunarHoliday(
       id: 'lantern_festival',
       name: '元宵节',
@@ -490,6 +483,13 @@ class HolidayRegistry {
       assetAliases: ['yuanxiao'],
       lunarMonth: 1,
       lunarDay: 15,
+    ),
+    const SolarTermHoliday(
+      id: 'spring_equinox',
+      name: '春分',
+      assetPrefix: 'spring_equinox',
+      assetAliases: ['chunfen'],
+      longitudeDegrees: 0.0,
     ),
     const LunarHoliday(
       id: 'dragon_boat',
@@ -506,13 +506,6 @@ class HolidayRegistry {
       assetAliases: ['xiazhi'],
       longitudeDegrees: 90.0,
     ),
-    const SolarTermHoliday(
-      id: 'start_of_autumn',
-      name: '立秋',
-      assetPrefix: 'start_of_autumn',
-      assetAliases: ['liqiu'],
-      longitudeDegrees: 135.0,
-    ),
     const LunarHoliday(
       id: 'mid_autumn',
       name: '中秋节',
@@ -520,6 +513,13 @@ class HolidayRegistry {
       assetAliases: ['zhongqiu'],
       lunarMonth: 8,
       lunarDay: 15,
+    ),
+    const SolarTermHoliday(
+      id: 'autumn_equinox',
+      name: '秋分',
+      assetPrefix: 'autumn_equinox',
+      assetAliases: ['qiufen'],
+      longitudeDegrees: 180.0,
     ),
     const FixedDateHoliday(
       id: 'halloween',

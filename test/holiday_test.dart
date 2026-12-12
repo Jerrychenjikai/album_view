@@ -114,14 +114,14 @@ void main() {
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 25)), isNull);
     });
 
-    test('SolarTermHoliday matches 立秋 and 冬至 accurately across years', () {
-      // 立秋 (135°): 2023-08-08, 2024-08-07, 2025-08-07, 2026-08-07, 2027-08-08
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 8, 8, 10, 0))?.id, 'start_of_autumn');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 8, 7, 15, 0))?.id, 'start_of_autumn');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 8, 7, 12, 0))?.id, 'start_of_autumn');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 8, 7, 18, 0))?.id, 'start_of_autumn');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2027, 8, 8, 9, 0))?.id, 'start_of_autumn');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 8, 8)), isNull);
+    test('SolarTermHoliday matches 秋分 and 冬至 accurately across years', () {
+      // 秋分 (180°): 2023-09-23, 2024-09-22, 2025-09-23, 2026-09-23, 2027-09-23
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 9, 23, 10, 0))?.id, 'autumn_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 9, 22, 15, 0))?.id, 'autumn_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 9, 23, 12, 0))?.id, 'autumn_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 9, 23, 18, 0))?.id, 'autumn_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2027, 9, 23, 9, 0))?.id, 'autumn_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 9, 23)), isNull);
 
       // 冬至 (270°): 2023-12-22, 2024-12-21, 2025-12-21, 2026-12-22, 2027-12-22
       expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 12, 22, 12, 0))?.id, 'winter_solstice');
@@ -136,12 +136,12 @@ void main() {
       expect(winterSolstice.overlapsRange(DateTime(2024, 12, 18), DateTime(2024, 12, 25)), isTrue);
       expect(winterSolstice.overlapsRange(DateTime(2024, 12, 14), DateTime(2024, 12, 21)), isFalse);
 
-      final startOfAutumn = HolidayRegistry.holidays.firstWhere((h) => h.id == 'start_of_autumn');
-      expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 5), DateTime(2024, 8, 12)), isTrue);
-      expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 8), DateTime(2024, 8, 15)), isFalse);
+      final autumnEquinox = HolidayRegistry.holidays.firstWhere((h) => h.id == 'autumn_equinox');
+      expect(autumnEquinox.overlapsRange(DateTime(2024, 9, 20), DateTime(2024, 9, 27)), isTrue);
+      expect(autumnEquinox.overlapsRange(DateTime(2024, 9, 23), DateTime(2024, 9, 30)), isFalse);
     });
 
-    test('Start of Spring (立春), Summer Solstice (夏至), Lunar New Year Eve (除夕) & NYE (跨年夜)', () {
+    test('Spring Equinox (春分), Summer Solstice (夏至), Lunar New Year Eve (除夕) & NYE (跨年夜)', () {
       // 除夕 (腊月最后一天): 2024-02-09 (腊月三十), 2025-01-28 (腊月廿九), 2026-02-16 (腊月廿九)
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 9, 20, 0))?.id, 'lunar_new_year_eve');
       expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 1, 28, 18, 0))?.id, 'lunar_new_year_eve');
@@ -152,11 +152,13 @@ void main() {
       expect(chuxi.overlapsRange(DateTime(2025, 1, 27), DateTime(2025, 1, 29)), isTrue);
       expect(chuxi.overlapsRange(DateTime(2025, 1, 29), DateTime(2025, 1, 31)), isFalse);
 
-      // 立春 (315°): 2024-02-04, 2025-02-03, 2026-02-04
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 4, 12, 0))?.id, 'start_of_spring');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 2, 3, 12, 0))?.id, 'start_of_spring');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 2, 4, 12, 0))?.id, 'start_of_spring');
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 2, 4)), isNull);
+      // 春分 (0°): 2023-03-21, 2024-03-20, 2025-03-20, 2026-03-20, 2027-03-21
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 3, 21, 12, 0))?.id, 'spring_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 3, 20, 12, 0))?.id, 'spring_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 3, 20, 12, 0))?.id, 'spring_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 3, 20, 12, 0))?.id, 'spring_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2027, 3, 21, 12, 0))?.id, 'spring_equinox');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 3, 21)), isNull);
 
       // 夏至 (90°): 2024-06-21, 2025-06-21, 2026-06-21
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 6, 21, 14, 0))?.id, 'summer_solstice');
@@ -337,12 +339,12 @@ void main() {
         'new_years_eve',
         'lunar_new_year_eve',
         'spring_festival',
-        'start_of_spring',
         'lantern_festival',
+        'spring_equinox',
         'dragon_boat',
         'summer_solstice',
-        'start_of_autumn',
         'mid_autumn',
+        'autumn_equinox',
         'winter_solstice',
       ];
       for (final id in holidays) {
