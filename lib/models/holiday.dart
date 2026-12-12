@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../timeline/day_number.dart';
 import '../timeline/time_resolution.dart';
 import 'media_asset.dart';
@@ -287,6 +289,116 @@ class LunarHoliday extends Holiday {
   }
 }
 
+/// Astronomical calculation engine for the 24 Chinese solar terms (二十四节气).
+/// Computes the exact date in China Standard Time (UTC+8) when the Sun's
+/// apparent ecliptic longitude reaches a target angle (e.g., 135° for 立秋, 270° for 冬至).
+class SolarTermCalendar {
+  const SolarTermCalendar._();
+
+  static final DateTime _j2000 = DateTime.utc(2000, 1, 1, 12, 0, 0);
+
+  /// Apparent ecliptic longitude of the Sun in degrees [0, 360) at Julian Day [jd].
+  static double _sunApparentLongitude(double jd) {
+    final t = (jd - 2451545.0) / 36525.0;
+    final l0 = (280.46646 + 36000.76983 * t + 0.0003032 * t * t) % 360.0;
+    final m = 357.52911 + 35999.05029 * t - 0.0001537 * t * t;
+    final mRad = m * math.pi / 180.0;
+    final c = (1.914602 - 0.004817 * t - 0.000014 * t * t) * math.sin(mRad) +
+        (0.019993 - 0.000101 * t) * math.sin(2 * mRad) +
+        0.000289 * math.sin(3 * mRad);
+    final trueLong = l0 + c;
+    final omega = 125.04 - 1934.136 * t;
+    final lam = trueLong - 0.00569 - 0.00478 * math.sin(omega * math.pi / 180.0);
+    return ((lam % 360.0) + 360.0) % 360.0;
+  }
+
+  static double _jdFromUtc(DateTime utc) {
+    return 2451545.0 + utc.difference(_j2000).inMicroseconds / Duration.microsecondsPerDay;
+  }
+
+  static DateTime _utcFromJd(double jd) {
+    final micros = ((jd - 2451545.0) * Duration.microsecondsPerDay).round();
+    return _j2000.add(Duration(microseconds: micros));
+  }
+
+  /// Returns the calendar date (year, month, day in UTC+8) of the solar term
+  /// at [targetLongitudeDegrees] in the given Gregorian [year].
+  static DateTime solarTermDate(int year, double targetLongitudeDegrees) {
+    final normTarget = ((targetLongitudeDegrees % 360.0) + 360.0) % 360.0;
+    final approxDaysAfterMar20 = normTarget / 360.0 * 365.2422;
+    var est = DateTime.utc(year, 3, 20, 12).add(
+      Duration(microseconds: (approxDaysAfterMar20 * Duration.microsecondsPerDay).round()),
+    );
+    if (est.year > year) {
+      est = DateTime.utc(year - 1, 3, 20, 12).add(
+        Duration(microseconds: (approxDaysAfterMar20 * Duration.microsecondsPerDay).round()),
+      );
+    }
+
+    var jd = _jdFromUtc(est);
+    for (var i = 0; i < 10; i++) {
+      final lam = _sunApparentLongitude(jd);
+      var diff = (normTarget - lam + 180.0) % 360.0 - 180.0;
+      if (diff < -180.0) diff += 360.0;
+      if (diff.abs() < 1e-6) break;
+      jd += diff / 0.9856474;
+    }
+
+    final cst = _utcFromJd(jd).add(const Duration(hours: 8));
+    return DateTime(cst.year, cst.month, cst.day);
+  }
+}
+
+/// A holiday based on one of the 24 Chinese solar terms (二十四节气), e.g. 立秋、冬至.
+class SolarTermHoliday extends Holiday {
+  @override
+  final String id;
+  @override
+  final String name;
+  @override
+  final String assetPrefix;
+  @override
+  final List<String> assetAliases;
+  @override
+  final int stickerCount;
+
+  /// Target solar ecliptic longitude in degrees (e.g., 135.0 for 立秋, 270.0 for 冬至).
+  final double longitudeDegrees;
+
+  const SolarTermHoliday({
+    required this.id,
+    required this.name,
+    required this.assetPrefix,
+    required this.longitudeDegrees,
+    this.assetAliases = const [],
+    this.stickerCount = 3,
+  });
+
+  @override
+  bool matchesDate(DateTime date) {
+    final local = date.toLocal();
+    final termDate = SolarTermCalendar.solarTermDate(local.year, longitudeDegrees);
+    return local.year == termDate.year && local.month == termDate.month && local.day == termDate.day;
+  }
+
+  @override
+  bool overlapsRange(DateTime start, DateTime end) {
+    final s = start.toLocal();
+    final e = end.toLocal();
+    if (!e.isAfter(s)) {
+      return matchesDate(s);
+    }
+    for (var year = s.year; year <= e.year; year++) {
+      final holidayStart = SolarTermCalendar.solarTermDate(year, longitudeDegrees);
+      final holidayEnd = holidayStart.add(const Duration(days: 1));
+      if (s.isBefore(holidayEnd) && holidayStart.isBefore(e)) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 /// Registry and helpers for holiday decorations across the timeline and preview.
 class HolidayRegistry {
   /// The active holidays. Add new holidays here to extend support.
@@ -308,12 +420,27 @@ class HolidayRegistry {
       lunarDay: 1,
     ),
     const LunarHoliday(
+      id: 'lantern_festival',
+      name: '元宵节',
+      assetPrefix: 'lantern_festival',
+      assetAliases: ['yuanxiao'],
+      lunarMonth: 1,
+      lunarDay: 15,
+    ),
+    const LunarHoliday(
       id: 'dragon_boat',
       name: '端午节',
       assetPrefix: 'dragon_boat',
       assetAliases: ['duanwu'],
       lunarMonth: 5,
       lunarDay: 5,
+    ),
+    const SolarTermHoliday(
+      id: 'start_of_autumn',
+      name: '立秋',
+      assetPrefix: 'start_of_autumn',
+      assetAliases: ['liqiu'],
+      longitudeDegrees: 135.0,
     ),
     const LunarHoliday(
       id: 'mid_autumn',
@@ -329,6 +456,13 @@ class HolidayRegistry {
       assetPrefix: 'halloween',
       month: 10,
       day: 31,
+    ),
+    const SolarTermHoliday(
+      id: 'winter_solstice',
+      name: '冬至',
+      assetPrefix: 'winter_solstice',
+      assetAliases: ['dongzhi'],
+      longitudeDegrees: 270.0,
     ),
     const FixedDateHoliday(
       id: 'christmas',

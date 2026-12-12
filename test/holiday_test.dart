@@ -95,6 +95,51 @@ void main() {
       expect(springFestival.overlapsRange(DateTime(2025, 1, 29), DateTime(2025, 1, 30)), isTrue);
     });
 
+    test('Lantern Festival (元宵节) matches lunar 1/15 across years', () {
+      // 2024: 2024-02-24
+      final lf2024 = HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 24, 19, 30));
+      expect(lf2024?.id, 'lantern_festival');
+      expect(lf2024?.name, '元宵节');
+
+      // 2025: 2025-02-12
+      final lf2025 = HolidayRegistry.findHolidayForDate(DateTime(2025, 2, 12, 12, 0));
+      expect(lf2025?.id, 'lantern_festival');
+
+      // 2026: 2026-03-03
+      final lf2026 = HolidayRegistry.findHolidayForDate(DateTime(2026, 3, 3, 20, 0));
+      expect(lf2026?.id, 'lantern_festival');
+
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 23)), isNull);
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 25)), isNull);
+    });
+
+    test('SolarTermHoliday matches 立秋 and 冬至 accurately across years', () {
+      // 立秋 (135°): 2023-08-08, 2024-08-07, 2025-08-07, 2026-08-07, 2027-08-08
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 8, 8, 10, 0))?.id, 'start_of_autumn');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 8, 7, 15, 0))?.id, 'start_of_autumn');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 8, 7, 12, 0))?.id, 'start_of_autumn');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 8, 7, 18, 0))?.id, 'start_of_autumn');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2027, 8, 8, 9, 0))?.id, 'start_of_autumn');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 8, 8)), isNull);
+
+      // 冬至 (270°): 2023-12-22, 2024-12-21, 2025-12-21, 2026-12-22, 2027-12-22
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2023, 12, 22, 12, 0))?.id, 'winter_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 21, 18, 0))?.id, 'winter_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 12, 21, 11, 0))?.id, 'winter_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 12, 22, 8, 0))?.id, 'winter_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2027, 12, 22, 20, 0))?.id, 'winter_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 22)), isNull);
+
+      // Overlap checks
+      final winterSolstice = HolidayRegistry.holidays.firstWhere((h) => h.id == 'winter_solstice');
+      expect(winterSolstice.overlapsRange(DateTime(2024, 12, 18), DateTime(2024, 12, 25)), isTrue);
+      expect(winterSolstice.overlapsRange(DateTime(2024, 12, 14), DateTime(2024, 12, 21)), isFalse);
+
+      final startOfAutumn = HolidayRegistry.holidays.firstWhere((h) => h.id == 'start_of_autumn');
+      expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 5), DateTime(2024, 8, 12)), isTrue);
+      expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 8), DateTime(2024, 8, 15)), isFalse);
+    });
+
     test('Holiday overlapsRange handles single days, intervals and year boundaries', () {
       // Christmas: Dec 25
       final christmas = HolidayRegistry.holidays.firstWhere((h) => h.id == 'christmas');
@@ -255,7 +300,17 @@ void main() {
 
   group('Extensibility and variant selection', () {
     test('Variant index is always 1, 2, or 3 and generates correct asset path', () {
-      final holidays = ['christmas', 'halloween', 'new_year', 'spring_festival', 'dragon_boat', 'mid_autumn'];
+      final holidays = [
+        'christmas',
+        'halloween',
+        'new_year',
+        'spring_festival',
+        'lantern_festival',
+        'dragon_boat',
+        'start_of_autumn',
+        'mid_autumn',
+        'winter_solstice',
+      ];
       for (final id in holidays) {
         final holiday = HolidayRegistry.holidays.firstWhere((h) => h.id == id);
         for (var i = 0; i < 10; i++) {
