@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import '../l10n/app_localizations.dart';
+import '../models/holiday.dart';
+import '../timeline/day_number.dart';
 
 part 'share_album.dart';
 part 'share_board.dart';
@@ -109,6 +111,29 @@ const Map<String, _Style> _styles = {
 };
 
 final Map<String, ui.Image> _backgrounds = {};
+final Map<String, ui.Image> _holidayStickers = {};
+
+class _ShareSticker {
+  final ui.Image image;
+  final String seed;
+
+  const _ShareSticker({required this.image, required this.seed});
+}
+
+Future<ui.Image?> _loadHolidaySticker(String assetPath) async {
+  final cached = _holidayStickers[assetPath];
+  if (cached != null) return cached;
+  try {
+    final data = await rootBundle.load(assetPath);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    _holidayStickers[assetPath] = frame.image;
+    return frame.image;
+  } catch (_) {
+    return null;
+  }
+}
 
 Future<ui.Image> _background(String asset) async {
   final cached = _backgrounds[asset];
@@ -154,20 +179,46 @@ List<int> _occupiedSpots(int count) {
   return const [0, 1, 2];
 }
 
+/// Resolves the holiday sticker asset path (100%, no probability) for a single
+/// photo in a share card, or null if [date] does not fall on any holiday.
+String? shareHolidayStickerPath(DateTime? date, {required String seed}) {
+  if (date == null) return null;
+  final holiday = HolidayRegistry.findHolidayForDate(date);
+  if (holiday == null) return null;
+  final variant = holiday.variantForSeed(seed);
+  return holiday.assetPath(variant);
+}
+
 /// Draws up to three prints on the chosen share background.
+///
+/// When [photoDates] is provided, each photo is checked independently against
+/// [HolidayRegistry]. Any photo taken on a holiday always (100%) receives a
+/// randomly selected sticker from that holiday on its Polaroid border.
 Future<Uint8List> composeShareCard(
   List<Uint8List> photos, {
   String styleId = 'desk',
   String watermark = '光桌｜LightTable',
+  List<DateTime?>? photoDates,
+  List<String>? photoSeeds,
 }) async {
   final style = _styles[styleId];
   if (style == null) {
     throw StateError('还没有这个风格');
   }
   final decoded = <ui.Image>[];
-  for (final bytes in photos.take(3)) {
-    final image = await _decode(bytes);
-    if (image != null) decoded.add(image);
+  final stickers = <_ShareSticker?>[];
+  final limit = math.min(3, photos.length);
+  for (var i = 0; i < limit; i++) {
+    final image = await _decode(photos[i]);
+    if (image == null) continue;
+    decoded.add(image);
+    final date = photoDates != null && i < photoDates.length ? photoDates[i] : null;
+    final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
+        ? photoSeeds[i]
+        : 'share-$i-${date?.toIso8601String() ?? ''}';
+    final stickerPath = shareHolidayStickerPath(date, seed: seed);
+    final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
+    stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
   }
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -188,14 +239,14 @@ Future<Uint8List> composeShareCard(
   if (style.film) {
     await _paintFilm(canvas, cw, ch, decoded, style, watermark);
   } else if (style.polaroid) {
-    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark);
+    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark, stickers: stickers);
   } else if (style.gallery) {
     _paintGallery(canvas, cw, ch, decoded, style, watermark);
   } else if (style.frames) {
     warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark));
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
-    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark);
+    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers);
   }
   final picture = recorder.endRecording();
   final out = await picture.toImage(cw.round(), ch.round());

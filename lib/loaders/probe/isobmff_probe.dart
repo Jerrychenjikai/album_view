@@ -38,7 +38,7 @@ VideoProbe probeIsoBmff(Uint8List bytes) {
       final limit = contentEnd > bytes.length ? bytes.length : contentEnd;
       if (type == 'moov' || type == 'trak' || type == 'mdia') {
         walk(contentStart, limit);
-      } else if (type == 'mvhd' && contentStart + 20 < limit) {
+      } else if (type == 'mvhd' && contentStart + 20 <= limit) {
         final version = bytes[contentStart];
         if (version == 1 && contentStart + 32 <= limit) {
           creationSeconds ??= readU64Be(bytes, contentStart + 4);

@@ -157,6 +157,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final ticket = ++_ticket;
     final watermark = Localizations.of<AppLocalizations>(context, AppLocalizations)?.shareWatermark ?? 'LightTable';
     final photos = <Uint8List>[];
+    final photoDates = <DateTime?>[];
+    final photoSeeds = <String>[];
     for (final id in _picked) {
       MediaAsset? asset;
       for (final item in _images) {
@@ -164,10 +166,20 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       }
       if (asset == null) continue;
       final bytes = await _bytes(asset);
-      if (bytes != null && bytes.isNotEmpty) photos.add(bytes);
+      if (bytes != null && bytes.isNotEmpty) {
+        photos.add(bytes);
+        photoDates.add(asset.createdAt);
+        photoSeeds.add('${asset.id}-share');
+      }
     }
     try {
-      final jpg = await composeShareCard(photos, styleId: shareStyles[_style].id, watermark: watermark);
+      final jpg = await composeShareCard(
+        photos,
+        styleId: shareStyles[_style].id,
+        watermark: watermark,
+        photoDates: photoDates,
+        photoSeeds: photoSeeds,
+      );
       if (!mounted || ticket != _ticket) return;
       final slide = _pendingSlide;
       _pendingSlide = 0;

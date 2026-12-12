@@ -55,7 +55,7 @@ void main() {
     final batches = DayTimelineLayout.arrange(
       assets: assets,
       trackCrossExtent: 800,
-      pixelsPerDay: 160,
+      pixelsPerDay: 70,
       topIndex: const {},
     );
     expect(batches.map((batch) => batch.id).toList(), ['2024-03-02', '2024-03-04']);
@@ -176,8 +176,8 @@ void main() {
       dayMarks: days,
       edgePad: 50,
     );
-    expect(earliest, closeTo(1000 * ppd - 50 - 32, 0.01));
-    expect(latest, closeTo(1010 * ppd + 50 - width + 32, 0.01));
+    expect(earliest, closeTo(1000 * ppd - 50 - TimelineMetrics.scrollInset, 0.01));
+    expect(latest, closeTo(1010 * ppd + 50 - width + TimelineMetrics.scrollInset, 0.01));
     final inside = clampTimelineScroll(
       scrollX: 1000 * ppd,
       pixelsPerDay: ppd,
@@ -207,7 +207,7 @@ void main() {
         _asset('c', DateTime(2024, 3, 2, 18), gps: kingston),
       ],
       trackCrossExtent: 800,
-      pixelsPerDay: 160,
+      pixelsPerDay: 70,
       topIndex: const {},
     );
     expect(batches.single.dominantCity, '多伦多');

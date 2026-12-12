@@ -399,6 +399,57 @@ class SolarTermHoliday extends Holiday {
   }
 }
 
+/// Chinese Lunar New Year's Eve (除夕): the final day of the lunar year
+/// (either 腊月廿九 or 腊月三十, always the exact day before 正月初一).
+class LunarNewYearEveHoliday extends Holiday {
+  @override
+  final String id;
+  @override
+  final String name;
+  @override
+  final String assetPrefix;
+  @override
+  final List<String> assetAliases;
+  @override
+  final int stickerCount;
+
+  const LunarNewYearEveHoliday({
+    required this.id,
+    required this.name,
+    required this.assetPrefix,
+    this.assetAliases = const [],
+    this.stickerCount = 3,
+  });
+
+  @override
+  bool matchesDate(DateTime date) {
+    final local = date.toLocal();
+    final nextDay = DateTime(local.year, local.month, local.day).add(const Duration(days: 1));
+    final lunar = LunarCalendar.solarToLunar(nextDay.year, nextDay.month, nextDay.day);
+    if (lunar == null) return false;
+    return !lunar.isLeap && lunar.month == 1 && lunar.day == 1;
+  }
+
+  @override
+  bool overlapsRange(DateTime start, DateTime end) {
+    final s = start.toLocal();
+    final e = end.toLocal();
+    if (!e.isAfter(s)) {
+      return matchesDate(s);
+    }
+    for (var year = s.year - 1; year <= e.year + 1; year++) {
+      final springFestival = LunarCalendar.lunarToSolar(year, 1, 1);
+      if (springFestival == null) continue;
+      final holidayStart = springFestival.subtract(const Duration(days: 1));
+      final holidayEnd = springFestival;
+      if (s.isBefore(holidayEnd) && holidayStart.isBefore(e)) {
+        return true;
+      }
+    }
+    return false;
+  }
+}
+
 /// Registry and helpers for holiday decorations across the timeline and preview.
 class HolidayRegistry {
   /// The active holidays. Add new holidays here to extend support.
@@ -411,6 +462,12 @@ class HolidayRegistry {
       month: 1,
       day: 1,
     ),
+    const LunarNewYearEveHoliday(
+      id: 'lunar_new_year_eve',
+      name: '除夕',
+      assetPrefix: 'lunar_new_year_eve',
+      assetAliases: ['chuxi'],
+    ),
     const LunarHoliday(
       id: 'spring_festival',
       name: '农历春节',
@@ -418,6 +475,13 @@ class HolidayRegistry {
       assetAliases: ['chunjie', 'cny'],
       lunarMonth: 1,
       lunarDay: 1,
+    ),
+    const SolarTermHoliday(
+      id: 'start_of_spring',
+      name: '立春',
+      assetPrefix: 'start_of_spring',
+      assetAliases: ['lichun'],
+      longitudeDegrees: 315.0,
     ),
     const LunarHoliday(
       id: 'lantern_festival',
@@ -434,6 +498,13 @@ class HolidayRegistry {
       assetAliases: ['duanwu'],
       lunarMonth: 5,
       lunarDay: 5,
+    ),
+    const SolarTermHoliday(
+      id: 'summer_solstice',
+      name: '夏至',
+      assetPrefix: 'summer_solstice',
+      assetAliases: ['xiazhi'],
+      longitudeDegrees: 90.0,
     ),
     const SolarTermHoliday(
       id: 'start_of_autumn',
@@ -470,6 +541,14 @@ class HolidayRegistry {
       assetPrefix: 'christmas',
       month: 12,
       day: 25,
+    ),
+    const FixedDateHoliday(
+      id: 'new_years_eve',
+      name: '跨年夜',
+      assetPrefix: 'new_years_eve',
+      assetAliases: ['nye', 'kuanian'],
+      month: 12,
+      day: 31,
     ),
   ];
 

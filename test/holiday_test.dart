@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:album_viewer/models/holiday.dart';
 import 'package:album_viewer/models/media_asset.dart';
 import 'package:album_viewer/models/media_batch.dart';
+import 'package:album_viewer/share/share_card.dart';
 import 'package:album_viewer/timeline/time_resolution.dart';
 import 'package:album_viewer/ui/batch_stack.dart';
 import 'package:album_viewer/ui/holiday_sticker.dart';
@@ -72,7 +73,7 @@ void main() {
       expect(spring2026?.id, 'spring_festival');
 
       // Normal days near holidays do not match
-      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 9)), isNull);
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 8)), isNull);
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 11)), isNull);
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 6, 9)), isNull);
       expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 9, 16)), isNull);
@@ -138,6 +139,35 @@ void main() {
       final startOfAutumn = HolidayRegistry.holidays.firstWhere((h) => h.id == 'start_of_autumn');
       expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 5), DateTime(2024, 8, 12)), isTrue);
       expect(startOfAutumn.overlapsRange(DateTime(2024, 8, 8), DateTime(2024, 8, 15)), isFalse);
+    });
+
+    test('Start of Spring (立春), Summer Solstice (夏至), Lunar New Year Eve (除夕) & NYE (跨年夜)', () {
+      // 除夕 (腊月最后一天): 2024-02-09 (腊月三十), 2025-01-28 (腊月廿九), 2026-02-16 (腊月廿九)
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 9, 20, 0))?.id, 'lunar_new_year_eve');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 1, 28, 18, 0))?.id, 'lunar_new_year_eve');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 2, 16, 22, 0))?.id, 'lunar_new_year_eve');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 1, 27)), isNull);
+
+      final chuxi = HolidayRegistry.holidays.firstWhere((h) => h.id == 'lunar_new_year_eve');
+      expect(chuxi.overlapsRange(DateTime(2025, 1, 27), DateTime(2025, 1, 29)), isTrue);
+      expect(chuxi.overlapsRange(DateTime(2025, 1, 29), DateTime(2025, 1, 31)), isFalse);
+
+      // 立春 (315°): 2024-02-04, 2025-02-03, 2026-02-04
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 2, 4, 12, 0))?.id, 'start_of_spring');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 2, 3, 12, 0))?.id, 'start_of_spring');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 2, 4, 12, 0))?.id, 'start_of_spring');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 2, 4)), isNull);
+
+      // 夏至 (90°): 2024-06-21, 2025-06-21, 2026-06-21
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 6, 21, 14, 0))?.id, 'summer_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 6, 21, 14, 0))?.id, 'summer_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2026, 6, 21, 14, 0))?.id, 'summer_solstice');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 6, 22)), isNull);
+
+      // 跨年夜 (12-31)
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 31, 23, 55))?.id, 'new_years_eve');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2025, 12, 31, 10, 0))?.id, 'new_years_eve');
+      expect(HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 30)), isNull);
     });
 
     test('Holiday overlapsRange handles single days, intervals and year boundaries', () {
@@ -304,9 +334,13 @@ void main() {
         'christmas',
         'halloween',
         'new_year',
+        'new_years_eve',
+        'lunar_new_year_eve',
         'spring_festival',
+        'start_of_spring',
         'lantern_festival',
         'dragon_boat',
+        'summer_solstice',
         'start_of_autumn',
         'mid_autumn',
         'winter_solstice',
@@ -391,6 +425,32 @@ void main() {
       );
 
       expect(find.byType(HolidayStickerWidget), findsNothing);
+    });
+  });
+
+  group('Share card polaroid holiday sticker rules', () {
+    test('Always (100%) picks a sticker for holiday dates with no probability skip', () {
+      for (var i = 0; i < 100; i++) {
+        final path = shareHolidayStickerPath(DateTime(2024, 12, 25, 14, 0), seed: 'photo-$i-share');
+        expect(path, isNotNull);
+        expect(path, matches(RegExp(r'^assets/holidays/christmas_[123]\.png$')));
+      }
+      expect(shareHolidayStickerPath(DateTime(2024, 7, 15), seed: 'normal-share'), isNull);
+      expect(shareHolidayStickerPath(null, seed: 'null-share'), isNull);
+    });
+
+    test('Three photos with different holidays resolve independently', () {
+      final dates = [
+        DateTime(2024, 12, 21, 18, 0), // 冬至
+        DateTime(2024, 7, 15, 10, 0), // 普通日子
+        DateTime(2024, 9, 17, 20, 0), // 中秋节
+      ];
+      final paths = [
+        for (var i = 0; i < dates.length; i++) shareHolidayStickerPath(dates[i], seed: 'p$i-share'),
+      ];
+      expect(paths[0], matches(RegExp(r'^assets/holidays/winter_solstice_[123]\.png$')));
+      expect(paths[1], isNull);
+      expect(paths[2], matches(RegExp(r'^assets/holidays/mid_autumn_[123]\.png$')));
     });
   });
 }

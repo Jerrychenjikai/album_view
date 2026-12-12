@@ -27,6 +27,55 @@ void _watermark(Canvas canvas, double y, double width, Color color, String water
   painter.paint(canvas, Offset(-painter.width / 2, y - painter.height / 2));
 }
 
+void _drawHolidaySticker(
+  Canvas canvas,
+  double pw,
+  double ph,
+  _ShareSticker sticker, {
+  bool avoidTop = false,
+}) {
+  final image = sticker.image;
+  if (image.width <= 0 || image.height <= 0) return;
+
+  final maxDim = pw * 0.20;
+  final scale = maxDim / math.max(image.width, image.height);
+  final sw = image.width * scale;
+  final sh = image.height * scale;
+
+  final frame = Rect.fromCenter(center: Offset.zero, width: pw, height: ph);
+  final slotCount = avoidTop ? 2 : 4;
+  final corner = (unitHash('${sticker.seed}-share-corner') * slotCount).floor().clamp(0, slotCount - 1);
+  final jitterX = (unitHash('${sticker.seed}-share-jx') - 0.5) * pw * 0.04;
+  final jitterY = (unitHash('${sticker.seed}-share-jy') - 0.5) * ph * 0.025;
+  final tilt = (unitHash('${sticker.seed}-share-tilt') - 0.5) * 0.36;
+
+  // Corners on the Polaroid border:
+  // 0: bottom-right chin, 1: bottom-left chin, 2: top-right corner, 3: top-left corner.
+  // Keeps clear of top-center pushpins and bottom-center watermarks.
+  late final Offset center;
+  switch (corner) {
+    case 0:
+      center = Offset(frame.right - sw * 0.58 + jitterX, frame.bottom - sh * 0.56 + jitterY);
+    case 1:
+      center = Offset(frame.left + sw * 0.58 + jitterX, frame.bottom - sh * 0.56 + jitterY);
+    case 2:
+      center = Offset(frame.right - sw * 0.52 + jitterX, frame.top + sh * 0.52 + jitterY);
+    default:
+      center = Offset(frame.left + sw * 0.52 + jitterX, frame.top + sh * 0.52 + jitterY);
+  }
+
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.rotate(tilt);
+  canvas.drawImageRect(
+    image,
+    Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+    Rect.fromCenter(center: Offset.zero, width: sw, height: sh),
+    Paint()..filterQuality = FilterQuality.high,
+  );
+  canvas.restore();
+}
+
 void _paintPolaroid(
   Canvas canvas,
   double pw,
@@ -37,8 +86,10 @@ void _paintPolaroid(
   bool mark,
   bool castShadow,
   ui.Image? grain,
-  String watermark,
-) {
+  String watermark, {
+  _ShareSticker? sticker,
+  bool avoidTopSticker = false,
+}) {
   final pad = pw * style.pad;
   final bottom = ph * style.foot;
   final frame = Rect.fromCenter(center: Offset.zero, width: pw, height: ph);
@@ -110,6 +161,7 @@ void _paintPolaroid(
     }
   }
   if (pin != null) _pin(canvas, pin, pw, ph);
+  if (sticker != null) _drawHolidaySticker(canvas, pw, ph, sticker, avoidTop: avoidTopSticker);
 }
 
 void _blitLie(Canvas canvas, ui.Image source, double pitch) {
@@ -144,8 +196,9 @@ Future<void> _polaroid(
   _Style style,
   Color? pin,
   ui.Image? grain,
-  String watermark,
-) async {
+  String watermark, {
+  _ShareSticker? sticker,
+}) async {
   final pw = slot.w * cw;
   final ph = pw * 1.22;
   if (style.lie > 0) {
@@ -154,7 +207,7 @@ Future<void> _polaroid(
     final recorder = ui.PictureRecorder();
     final local = Canvas(recorder);
     local.translate(width / 2, height / 2);
-    _paintPolaroid(local, pw, ph, photo, style, pin, slot.mark, false, grain, watermark);
+    _paintPolaroid(local, pw, ph, photo, style, pin, slot.mark, false, grain, watermark, sticker: sticker);
     final picture = recorder.endRecording();
     final raster = await picture.toImage(width, height);
     picture.dispose();
@@ -169,7 +222,7 @@ Future<void> _polaroid(
   canvas.save();
   canvas.translate(slot.x * cw, slot.y * ch);
   canvas.rotate(slot.rot);
-  _paintPolaroid(canvas, pw, ph, photo, style, pin, slot.mark, true, grain, watermark);
+  _paintPolaroid(canvas, pw, ph, photo, style, pin, slot.mark, true, grain, watermark, sticker: sticker);
   canvas.restore();
 }
 
@@ -180,11 +233,13 @@ Future<void> _paintPrints(
   List<ui.Image> photos,
   _Style style,
   ui.Image? grain,
-  String watermark,
-) async {
+  String watermark, {
+  List<_ShareSticker?> stickers = const [],
+}) async {
   final slots = style.layouts[photos.length - 1];
   final order = photos.length == 3 ? [0, 2, 1] : List<int>.generate(photos.length, (index) => index);
   for (final index in order) {
+    final sticker = index < stickers.length ? stickers[index] : null;
     await _polaroid(
       canvas,
       cw,
@@ -195,6 +250,7 @@ Future<void> _paintPrints(
       style.pins ? _pins[index % _pins.length] : null,
       grain,
       watermark,
+      sticker: sticker,
     );
   }
 }
