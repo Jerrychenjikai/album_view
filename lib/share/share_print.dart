@@ -14,7 +14,7 @@ void _pin(Canvas canvas, Color color, double pw, double ph) {
 }
 
 void _watermark(Canvas canvas, double y, double width, Color color, String watermark) {
-  final size = (width * 0.062).clamp(10.0, 28.0);
+  final size = (width * 0.062).clamp(20.0, 56.0);
   final painter = TextPainter(
     text: TextSpan(
       text: watermark,
@@ -46,7 +46,7 @@ void _paintPolaroidChin(
 
   var captionMaxW = window.width;
   if (mark && watermark.isNotEmpty) {
-    final wmSize = math.min(pw * 0.044, chinH * 0.26).clamp(9.0, 22.0);
+    final wmSize = math.min(pw * 0.044, chinH * 0.26).clamp(18.0, 44.0);
     final wmPainter = TextPainter(
       text: TextSpan(
         text: watermark,
@@ -70,10 +70,10 @@ void _paintPolaroidChin(
   final isHandwriting = caption.fontFamily != null;
   final timeSize = math
       .min(pw * (isHandwriting ? 0.072 : 0.062), chinH * (isHandwriting ? 0.38 : 0.32))
-      .clamp(10.0, isHandwriting ? 36.0 : 30.0);
+      .clamp(20.0, isHandwriting ? 72.0 : 60.0);
   final locSize = math
       .min(pw * (isHandwriting ? 0.062 : 0.054), chinH * (isHandwriting ? 0.32 : 0.28))
-      .clamp(9.0, isHandwriting ? 30.0 : 26.0);
+      .clamp(18.0, isHandwriting ? 60.0 : 52.0);
   final timeLineH = timeSize * 1.15;
   final locLineH = locSize * 1.2;
   final topY = chinCenterY - (timeLineH + locLineH) / 2;
@@ -88,7 +88,7 @@ void _paintPolaroidChin(
           fontSize: timeSize,
           height: 1.15,
           fontWeight: isHandwriting ? FontWeight.w400 : FontWeight.w600,
-          letterSpacing: 0.2,
+          letterSpacing: 0.4,
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -190,9 +190,9 @@ void _paintPolaroid(
   if (castShadow) {
     final shadow = Paint()
       ..color = const Color(0x59000000)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 32);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(frame.shift(const Offset(4, 12)), const Radius.circular(5)),
+      RRect.fromRectAndRadius(frame.shift(const Offset(8, 24)), const Radius.circular(10)),
       shadow,
     );
   }
@@ -203,7 +203,7 @@ void _paintPolaroid(
   } else {
     fill.color = style.frame;
   }
-  canvas.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(4)), fill);
+  canvas.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(8)), fill);
   final window = Rect.fromLTWH(
     frame.left + pad,
     frame.top + pad,
@@ -211,7 +211,7 @@ void _paintPolaroid(
     frame.height - pad - bottom,
   );
   canvas.save();
-  canvas.clipRRect(RRect.fromRectAndRadius(window, const Radius.circular(2)));
+  canvas.clipRRect(RRect.fromRectAndRadius(window, const Radius.circular(4)));
   final scale = math.max(window.width / photo.width, window.height / photo.height);
   final dw = photo.width * scale;
   final dh = photo.height * scale;
@@ -236,7 +236,7 @@ void _paintPolaroid(
     final speckle = grain;
     if (speckle != null) {
       canvas.save();
-      canvas.clipRRect(RRect.fromRectAndRadius(frame, const Radius.circular(5)));
+      canvas.clipRRect(RRect.fromRectAndRadius(frame, const Radius.circular(10)));
       final paint = Paint()
         ..blendMode = BlendMode.overlay
         ..color = Color.fromRGBO(255, 255, 255, style.grain);

@@ -61,8 +61,7 @@ _Quad _coveringPara(List<Offset> opening) {
   return _Quad(gtl, gtr, gtr + gbl - gtl, gbl);
 }
 
-Future<ui.Image> _warmPhoto(ui.Image photo, double saturate, double warm) async {
-  final maxW = 960.0;
+Future<ui.Image> _warmPhoto(ui.Image photo, double saturate, double warm, {double maxW = 1920.0}) async {
   final scale = photo.width > maxW ? maxW / photo.width : 1.0;
   final dw = math.max(2.0, photo.width * scale);
   final dh = math.max(2.0, photo.height * scale);
@@ -134,7 +133,7 @@ void _drawIntoQuad(Canvas canvas, ui.Image source, List<Offset> opening) {
 }
 
 void _frameCaption(Canvas canvas, double cw, double ch, String watermark) {
-  final size = (cw * 0.016).clamp(14.0, 28.0);
+  final size = (cw * 0.016).clamp(28.0, 56.0);
   final painter = TextPainter(
     text: TextSpan(
       text: watermark,
@@ -146,11 +145,19 @@ void _frameCaption(Canvas canvas, double cw, double ch, String watermark) {
   painter.paint(canvas, Offset(cw * 0.51 - painter.width / 2, ch * 0.8 - painter.height / 2));
 }
 
-Future<List<ui.Image>> _paintFrames(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style, String watermark) async {
+Future<List<ui.Image>> _paintFrames(
+  Canvas canvas,
+  double cw,
+  double ch,
+  List<ui.Image> photos,
+  _Style style,
+  String watermark, {
+  double maxPhotoWidth = 1920.0,
+}) async {
   final warmed = <ui.Image>[];
   final place = _occupiedSpots(photos.length);
   for (var photoIndex = 0; photoIndex < place.length; photoIndex++) {
-    final graded = await _warmPhoto(photos[photoIndex], style.saturate, style.warm);
+    final graded = await _warmPhoto(photos[photoIndex], style.saturate, style.warm, maxW: maxPhotoWidth);
     warmed.add(graded);
     _drawIntoQuad(canvas, graded, _frameOpening(place[photoIndex], cw, ch));
   }

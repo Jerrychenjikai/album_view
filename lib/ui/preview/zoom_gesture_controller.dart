@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'horizontal_swipe_controller.dart';
+
 /// Holds zoom, focal-point pan, and swipe-down dismiss gesture state for an
 /// opened photo or video in `BatchPreview`.
 class ZoomGestureController extends ChangeNotifier {
@@ -16,18 +18,13 @@ class ZoomGestureController extends ChangeNotifier {
   double _dismissDy = 0;
   double _dismissVelocityY = 0;
   double _dismissResetFrom = 0;
-  bool _swipingHorizontal = false;
-  double _swipeDx = 0;
   double _swipeVelocityX = 0;
-  double _swipeAnimFrom = 0;
-  double _swipeAnimTo = 0;
-  VoidCallback? _onSwipeComplete;
   int? _rightPanPointer;
   Offset? _rightPanLast;
   double _panZoomScale = 1;
 
   late final AnimationController _dismissReset;
-  late final AnimationController _swipeReset;
+  late final HorizontalSwipeController _horizontalSwipe;
 
   ZoomGestureController({required TickerProvider vsync}) {
     _dismissReset = AnimationController(vsync: vsync, duration: const Duration(milliseconds: 180))
@@ -36,27 +33,16 @@ class ZoomGestureController extends ChangeNotifier {
         _dismissDy = _dismissResetFrom * (1 - eased);
         notifyListeners();
       });
-    _swipeReset = AnimationController(vsync: vsync, duration: const Duration(milliseconds: 220))
-      ..addListener(() {
-        final eased = Curves.easeOutCubic.transform(_swipeReset.value);
-        _swipeDx = _swipeAnimFrom + (_swipeAnimTo - _swipeAnimFrom) * eased;
-        notifyListeners();
-      })
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          final cb = _onSwipeComplete;
-          _onSwipeComplete = null;
-          cb?.call();
-        }
-      });
+    _horizontalSwipe = HorizontalSwipeController(vsync: vsync)..addListener(notifyListeners);
   }
 
+  HorizontalSwipeController get horizontalSwipe => _horizontalSwipe;
   double get scale => _scale;
   Offset get pan => _pan;
   double get dismissDy => _dismissDy;
   bool get dismissing => _dismissing;
-  double get swipeDx => _swipeDx;
-  bool get swipingHorizontal => _swipingHorizontal;
+  double get swipeDx => _horizontalSwipe.dx;
+  bool get swipingHorizontal => _horizontalSwipe.swiping;
   bool get usedMultiTouch => _usedMultiTouch;
   int? get rightPanPointer => _rightPanPointer;
 
@@ -67,8 +53,7 @@ class ZoomGestureController extends ChangeNotifier {
   /// Resets transform and all in-progress gesture state (called on open/close).
   void resetAll() {
     _dismissReset.stop();
-    _swipeReset.stop();
-    _onSwipeComplete = null;
+    _horizontalSwipe.reset();
     _scale = 1;
     _pan = Offset.zero;
     _pinch = null;
@@ -79,8 +64,6 @@ class ZoomGestureController extends ChangeNotifier {
     _dismissing = false;
     _dismissDy = 0;
     _dismissVelocityY = 0;
-    _swipingHorizontal = false;
-    _swipeDx = 0;
     _swipeVelocityX = 0;
     _rightPanPointer = null;
     _rightPanLast = null;
@@ -93,8 +76,7 @@ class ZoomGestureController extends ChangeNotifier {
     _rightPanPointer = null;
     _rightPanLast = null;
     _dismissing = false;
-    _swipingHorizontal = false;
-    _onSwipeComplete = null;
+    _horizontalSwipe.clearActiveGesture();
     _pinch = null;
   }
 
@@ -128,12 +110,7 @@ class ZoomGestureController extends ChangeNotifier {
   }
 
   void onSinglePrimaryDown(PointerDownEvent event) {
-    if (_swipeReset.isAnimating && _onSwipeComplete != null) {
-      final pending = _onSwipeComplete;
-      _onSwipeComplete = null;
-      _swipeReset.stop();
-      pending?.call();
-    }
+    _horizontalSwipe.onPointerDown(event);
     _pinch = null;
     _usedMultiTouch = false;
     _singleDownPos = event.position;
@@ -141,20 +118,12 @@ class ZoomGestureController extends ChangeNotifier {
     _lastMoveTime = event.timeStamp;
     _dismissing = false;
     _dismissVelocityY = 0;
-    _swipingHorizontal = false;
     _swipeVelocityX = 0;
-    var changed = false;
     if (_dismissReset.isAnimating) {
       _dismissReset.stop();
       _dismissDy = 0;
-      changed = true;
+      notifyListeners();
     }
-    if (_swipeReset.isAnimating) {
-      _swipeReset.stop();
-      _swipeDx = 0;
-      changed = true;
-    }
-    if (changed) notifyListeners();
   }
 
   void onMultiTouchDown({
@@ -163,20 +132,12 @@ class ZoomGestureController extends ChangeNotifier {
   }) {
     _usedMultiTouch = true;
     _dismissing = false;
-    _swipingHorizontal = false;
-    _onSwipeComplete = null;
-    var changed = false;
+    _horizontalSwipe.cancel();
     if (_dismissDy != 0) {
       _dismissReset.stop();
       _dismissDy = 0;
-      changed = true;
+      notifyListeners();
     }
-    if (_swipeDx != 0) {
-      _swipeReset.stop();
-      _swipeDx = 0;
-      changed = true;
-    }
-    if (changed) notifyListeners();
     if (!photoReady) return;
     beginPinch(localPoints);
   }
@@ -239,11 +200,12 @@ class ZoomGestureController extends ChangeNotifier {
     _lastMovePos = event.position;
     _lastMoveTime = event.timeStamp;
     final total = event.position - start;
-    if (!_dismissing && !_swipingHorizontal) {
+    var swipingH = _horizontalSwipe.swiping;
+    if (!_dismissing && !swipingH) {
       if (total.dy >= 8 && total.dy >= total.dx.abs() * 0.6) {
         _dismissing = true;
       } else if (total.dx.abs() >= 8 && total.dx.abs() > total.dy.abs()) {
-        _swipingHorizontal = true;
+        swipingH = true;
       }
     }
     if (_dismissing) {
@@ -251,11 +213,13 @@ class ZoomGestureController extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-    if (_swipingHorizontal) {
-      final rawDx = total.dx;
-      final blocked = (rawDx < 0 && !canSwipeLeft) || (rawDx > 0 && !canSwipeRight);
-      _swipeDx = blocked ? rawDx * 0.35 : rawDx;
-      notifyListeners();
+    if (swipingH) {
+      _horizontalSwipe.applyDrag(
+        rawDx: total.dx,
+        velocityX: _swipeVelocityX,
+        canSwipeLeft: canSwipeLeft,
+        canSwipeRight: canSwipeRight,
+      );
       return true;
     }
     return false;
@@ -307,39 +271,23 @@ class ZoomGestureController extends ChangeNotifier {
 
   /// Returns `+1` for next photo (swipe left), `-1` for previous photo (swipe right),
   /// or `0` if the horizontal swipe did not cross the threshold.
-  int horizontalSwipeStep(PointerEvent event) {
-    if (event is! PointerUpEvent) return 0;
-    final crossed = _swipeDx.abs() >= 48 || (_swipeDx.abs() >= 18 && _swipeVelocityX.abs() >= 300);
-    if (!crossed) return 0;
-    return _swipeDx < 0 ? 1 : -1;
-  }
+  int horizontalSwipeStep(PointerEvent event) => _horizontalSwipe.evaluateStep(event);
 
   void finishHorizontalSwipe({required bool disableAnimations}) {
-    animateHorizontalSwipe(targetDx: 0, disableAnimations: disableAnimations);
+    _horizontalSwipe.springBack(disableAnimations: disableAnimations);
   }
 
-  /// Slides `_swipeDx` smoothly to [targetDx] and invokes [onComplete] once settled.
+  /// Slides horizontal swipe offset smoothly to [targetDx] and invokes [onComplete] once settled.
   void animateHorizontalSwipe({
     required double targetDx,
     required bool disableAnimations,
     VoidCallback? onComplete,
   }) {
-    _swipingHorizontal = false;
-    _onSwipeComplete = null;
-    if (disableAnimations || (_swipeDx - targetDx).abs() <= 0.5) {
-      _swipeReset.stop();
-      _swipeDx = targetDx;
-      if (onComplete != null) {
-        onComplete();
-      } else {
-        notifyListeners();
-      }
-      return;
-    }
-    _swipeAnimFrom = _swipeDx;
-    _swipeAnimTo = targetDx;
-    _onSwipeComplete = onComplete;
-    _swipeReset.forward(from: 0);
+    _horizontalSwipe.animateTo(
+      targetDx: targetDx,
+      disableAnimations: disableAnimations,
+      onComplete: onComplete,
+    );
   }
 
   void onScrollZoom({
@@ -403,7 +351,8 @@ class ZoomGestureController extends ChangeNotifier {
   @override
   void dispose() {
     _dismissReset.dispose();
-    _swipeReset.dispose();
+    _horizontalSwipe.removeListener(notifyListeners);
+    _horizontalSwipe.dispose();
     super.dispose();
   }
 }

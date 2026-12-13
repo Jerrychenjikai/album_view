@@ -15,6 +15,7 @@ import '../l10n/app_localizations.dart';
 import '../models/media_asset.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
+import 'preview/horizontal_swipe_controller.dart';
 
 class ShareSheet extends StatefulWidget {
   final List<MediaAsset> items;
@@ -39,15 +40,16 @@ class ShareSheet extends StatefulWidget {
 class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   final List<String> _picked = [];
   final GlobalKey _exportKey = GlobalKey();
-  Uint8List? _card;
-  Uint8List? _outgoing;
+  final Map<String, ({int gen, Uint8List bytes})> _thumbCards = {};
+  final Map<String, ({int gen, Uint8List bytes})> _previewCards = {};
+  final Map<String, ({int gen, Uint8List bytes})> _exportCards = {};
+  final Set<String> _thumbInFlight = {};
+  final Set<String> _previewInFlight = {};
   int _style = 0;
   ShareCaptionFont _captionFont = ShareCaptionFont.standard;
-  int _ticket = 0;
-  int _slideDir = 0;
-  int _pendingSlide = 0;
+  int _contentGen = 0;
+  int _previewTicket = 0;
   String _note = '';
-  double _drag = 0;
   double _strip = 0;
   double _thumbStride = 66;
   double _maxStrip = 0;
@@ -56,7 +58,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _closing = false;
   final Set<String> _thumbAsked = {};
   late final AnimationController _spread;
-  late final AnimationController _slide;
+  late final HorizontalSwipeController _swipe;
 
   List<MediaAsset> get _images => widget.items.where((item) => item.kind == MediaKind.image).toList();
 
@@ -67,15 +69,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       ..addListener(() {
         if (mounted) setState(() {});
       });
-    _slide = AnimationController(vsync: this, duration: const Duration(milliseconds: 360))
-      ..addListener(() {
-        if (mounted) setState(() {});
-      })
-      ..addStatusListener((status) {
-        if (status == AnimationStatus.completed && mounted) {
-          setState(() => _outgoing = null);
-        }
-      });
+    _swipe = HorizontalSwipeController(vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -83,7 +77,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       } else {
         _spread.animateTo(1, curve: Curves.easeOutCubic);
       }
-      _rebuild();
+      _invalidateAndRebuild();
     });
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
   }
@@ -92,7 +86,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _spread.dispose();
-    _slide.dispose();
+    _swipe.dispose();
     super.dispose();
   }
 
@@ -104,6 +98,18 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     if (event is KeyDownEvent && event.logicalKey == LogicalKeyboardKey.escape) {
       _requestClose();
       return true;
+    }
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+        _swipe.cancel();
+        _stepStyle(-1);
+        return true;
+      }
+      if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
+        _swipe.cancel();
+        _stepStyle(1);
+        return true;
+      }
     }
     return false;
   }
@@ -121,7 +127,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         break;
       }
     }
-    if (changed) _rebuild();
+    if (changed) _invalidateAndRebuild();
   }
 
   MediaAsset? _lookup(List<MediaAsset> items, String id) {
@@ -137,11 +143,28 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     widget.onNeedThumbs([asset]);
   }
 
-  Future<Uint8List?> _bytes(MediaAsset asset) async {
+  Future<Uint8List?> _thumbBytes(MediaAsset asset) async {
+    final memory = asset.thumbnailBytes;
+    if (memory != null && memory.isNotEmpty) return memory;
+    final thumb = asset.thumbnailPath;
+    if (thumb != null && thumb.isNotEmpty && await File(thumb).exists()) {
+      return File(thumb).readAsBytes();
+    }
+    _askThumb(asset);
     try {
       final path = await widget.resolveOriginal(asset);
       if (path != null && path.isNotEmpty && await File(path).exists()) {
-        return File(path).readAsBytes();
+        return await File(path).readAsBytes();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Uint8List?> _originalBytes(MediaAsset asset) async {
+    try {
+      final path = await widget.resolveOriginal(asset);
+      if (path != null && path.isNotEmpty && await File(path).exists()) {
+        return await File(path).readAsBytes();
       }
     } catch (_) {}
     final thumb = asset.thumbnailPath;
@@ -154,8 +177,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     return null;
   }
 
-  Future<void> _rebuild() async {
-    final ticket = ++_ticket;
+  Future<_ShareRenderPayload> _collectPayload({required bool useThumbnails}) async {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
     final watermark = l10n?.shareWatermark ?? 'LightTable';
     final languageCode = Localizations.maybeLocaleOf(context)?.languageCode ?? 'zh';
@@ -163,13 +185,15 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final photoDates = <DateTime?>[];
     final photoLocations = <String?>[];
     final photoSeeds = <String>[];
-    for (final id in _picked) {
+    final pickedSnapshot = List<String>.from(_picked);
+    final imagesSnapshot = _images;
+    for (final id in pickedSnapshot) {
       MediaAsset? asset;
-      for (final item in _images) {
+      for (final item in imagesSnapshot) {
         if (item.id == id) asset = item;
       }
       if (asset == null) continue;
-      final bytes = await _bytes(asset);
+      final bytes = useThumbnails ? await _thumbBytes(asset) : await _originalBytes(asset);
       if (bytes != null && bytes.isNotEmpty) {
         photos.add(bytes);
         photoDates.add(asset.createdAt);
@@ -178,35 +202,114 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         photoSeeds.add('${asset.id}-share');
       }
     }
+    return _ShareRenderPayload(
+      photos: photos,
+      dates: photoDates,
+      locations: photoLocations,
+      seeds: photoSeeds,
+      watermark: watermark,
+      languageCode: languageCode,
+      captionFont: _captionFont,
+    );
+  }
+
+  void _invalidateAndRebuild() {
+    _contentGen++;
+    _ensureStyleCards();
+  }
+
+  Future<void> _renderThumbnailForStyle(
+    String styleId,
+    int gen,
+    _ShareRenderPayload payload,
+  ) async {
+    final flightKey = '$gen:$styleId';
+    if (_thumbCards[styleId]?.gen == gen || _thumbInFlight.contains(flightKey)) return;
+    _thumbInFlight.add(flightKey);
     try {
-      final jpg = await composeShareCard(
-        photos,
-        styleId: shareStyles[_style].id,
-        watermark: watermark,
-        photoDates: photoDates,
-        photoLocations: photoLocations,
-        photoSeeds: photoSeeds,
-        languageCode: languageCode,
-        captionFont: _captionFont,
+      final thumb = await composeShareCardThumbnail(
+        payload.photos,
+        styleId: styleId,
+        watermark: payload.watermark,
+        photoDates: payload.dates,
+        photoLocations: payload.locations,
+        photoSeeds: payload.seeds,
+        languageCode: payload.languageCode,
+        captionFont: payload.captionFont,
       );
-      if (!mounted || ticket != _ticket) return;
-      final slide = _pendingSlide;
-      _pendingSlide = 0;
-      final reduce = MediaQuery.disableAnimationsOf(context);
+      if (!mounted || gen != _contentGen) return;
       setState(() {
-        if (slide != 0 && _card != null && !reduce) {
-          _outgoing = _card;
-          _slideDir = slide;
-          _slide.forward(from: 0);
-        } else {
-          _outgoing = null;
+        _thumbCards[styleId] = (gen: gen, bytes: thumb);
+        if (_previewCards[styleId]?.gen != gen) {
+          _previewCards.remove(styleId);
         }
-        _card = jpg;
       });
     } catch (_) {
-      if (!mounted || ticket != _ticket) return;
-      setState(() => _note = AppLocalizations.of(context).shareCardError);
+      if (!mounted || gen != _contentGen) return;
+      if (styleId == shareStyles[_style].id && _previewCards[styleId] == null) {
+        setState(() => _note = AppLocalizations.of(context).shareCardError);
+      }
+    } finally {
+      _thumbInFlight.remove(flightKey);
     }
+  }
+
+  Future<Uint8List?> _renderPreviewForStyle(String styleId, int gen) async {
+    final existing = _previewCards[styleId];
+    if (existing != null && existing.gen == gen) return existing.bytes;
+    final flightKey = '$gen:$styleId';
+    if (_previewInFlight.contains(flightKey)) return null;
+    _previewInFlight.add(flightKey);
+    try {
+      final payload = await _collectPayload(useThumbnails: false);
+      if (!mounted || gen != _contentGen) return null;
+      final preview = await composeShareCardPreview(
+        payload.photos,
+        styleId: styleId,
+        watermark: payload.watermark,
+        photoDates: payload.dates,
+        photoLocations: payload.locations,
+        photoSeeds: payload.seeds,
+        languageCode: payload.languageCode,
+        captionFont: payload.captionFont,
+      );
+      if (!mounted || gen != _contentGen) return null;
+      setState(() => _previewCards[styleId] = (gen: gen, bytes: preview));
+      return preview;
+    } catch (_) {
+      if (!mounted || gen != _contentGen) return null;
+      if (styleId == shareStyles[_style].id) {
+        setState(() => _note = AppLocalizations.of(context).shareCardError);
+      }
+      return null;
+    } finally {
+      _previewInFlight.remove(flightKey);
+    }
+  }
+
+  Future<void> _ensureStyleCards() async {
+    final gen = _contentGen;
+    final previewTicket = ++_previewTicket;
+    final activeIndex = _style;
+    final activeId = shareStyles[activeIndex].id;
+    final neighborIndices = <int>[
+      if (activeIndex + 1 < shareStyles.length) activeIndex + 1,
+      if (activeIndex - 1 >= 0) activeIndex - 1,
+    ];
+    final needAnyThumb = _thumbCards[activeId]?.gen != gen ||
+        neighborIndices.any((idx) => _thumbCards[shareStyles[idx].id]?.gen != gen);
+    if (needAnyThumb) {
+      final thumbPayload = await _collectPayload(useThumbnails: true);
+      if (!mounted || gen != _contentGen) return;
+      await _renderThumbnailForStyle(activeId, gen, thumbPayload);
+      if (!mounted || gen != _contentGen) return;
+      for (final idx in neighborIndices) {
+        await _renderThumbnailForStyle(shareStyles[idx].id, gen, thumbPayload);
+        if (!mounted || gen != _contentGen) return;
+      }
+    }
+    if (!mounted || gen != _contentGen || previewTicket != _previewTicket) return;
+    await _renderPreviewForStyle(activeId, gen);
   }
 
   void _toggle(MediaAsset asset) {
@@ -222,21 +325,20 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         _note = '';
       }
     });
-    _rebuild();
+    _invalidateAndRebuild();
   }
 
-  void _shift(int dir) {
-    final next = (_style + dir).clamp(0, shareStyles.length - 1);
+  void _stepStyle(int step) {
+    final next = (_style + step).clamp(0, shareStyles.length - 1);
     if (next == _style) return;
-    _pendingSlide = dir;
     setState(() => _style = next);
-    _rebuild();
+    _ensureStyleCards();
   }
 
   void _setCaptionFont(ShareCaptionFont font) {
     if (_captionFont == font) return;
     setState(() => _captionFont = font);
-    _rebuild();
+    _invalidateAndRebuild();
   }
 
   Widget _settingsMenu(BuildContext context) {
@@ -315,10 +417,32 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   }
 
   Future<void> _export() async {
-    final bytes = _card;
-    if (bytes == null || bytes.isEmpty || _exporting) return;
+    if (_exporting) return;
+    final styleId = shareStyles[_style].id;
+    final gen = _contentGen;
     setState(() => _exporting = true);
     try {
+      final cached = _exportCards[styleId];
+      var bytes = cached != null && cached.gen == gen ? cached.bytes : null;
+      if (bytes == null || bytes.isEmpty) {
+        final payload = await _collectPayload(useThumbnails: false);
+        if (!mounted) return;
+        bytes = await composeShareCard(
+          payload.photos,
+          styleId: styleId,
+          watermark: payload.watermark,
+          photoDates: payload.dates,
+          photoLocations: payload.locations,
+          photoSeeds: payload.seeds,
+          languageCode: payload.languageCode,
+          captionFont: payload.captionFont,
+        );
+        if (!mounted) return;
+        if (gen == _contentGen) {
+          _exportCards[styleId] = (gen: gen, bytes: bytes);
+        }
+      }
+      if (bytes.isEmpty) return;
       final dir = await getTemporaryDirectory();
       final file = File(p.join(dir.path, 'lighttable-share.jpg'));
       await file.writeAsBytes(bytes, flush: true);
@@ -355,7 +479,6 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final images = _images;
     final t = _spread.value.clamp(0.0, 1.0);
     final chrome = ((t - 0.08) / 0.45).clamp(0.0, 1.0);
-    final slideT = Curves.easeOutCubic.transform(_slide.value.clamp(0.0, 1.0));
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
@@ -414,19 +537,15 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                             ],
                           ),
                           Expanded(
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onHorizontalDragUpdate: (event) => _drag += event.delta.dx,
-                              onHorizontalDragEnd: (_) {
-                                if (_drag <= -48) _shift(1);
-                                if (_drag >= 48) _shift(-1);
-                                _drag = 0;
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 20),
-                                child: ClipRect(
-                                  child: Center(child: _preview(slideT)),
-                                ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 20),
+                              child: HorizontalSwipeDeck(
+                                controller: _swipe,
+                                itemCount: shareStyles.length,
+                                currentIndex: _style,
+                                onStep: _stepStyle,
+                                itemBuilder: (context, index, {required isCurrent}) =>
+                                    _previewCard(index, isCurrent: isCurrent),
                               ),
                             ),
                           ),
@@ -466,32 +585,50 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     );
   }
 
-  Widget _preview(double slideT) {
-    final current = _card;
-    if (current == null) {
-      return Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted));
-    }
-    final outgoing = _outgoing;
-    if (outgoing == null || _slideDir == 0) {
-      return Image.memory(current, fit: BoxFit.contain, gaplessPlayback: true);
-    }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Transform.translate(
-              offset: Offset(-_slideDir * slideT * width, 0),
-              child: Image.memory(outgoing, fit: BoxFit.contain, gaplessPlayback: true),
-            ),
-            Transform.translate(
-              offset: Offset(_slideDir * (1 - slideT) * width, 0),
-              child: Image.memory(current, fit: BoxFit.contain, gaplessPlayback: true),
-            ),
-          ],
+  Widget _previewCard(int index, {required bool isCurrent}) {
+    final styleId = shareStyles[index].id;
+    final thumb = _thumbCards[styleId]?.bytes;
+    final preview = _previewCards[styleId]?.bytes;
+    if (!isCurrent) {
+      final neighbor = thumb ?? preview;
+      if (neighbor == null || neighbor.isEmpty) {
+        return Center(
+          child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
         );
-      },
+      }
+      return SizedBox.expand(
+        child: Image.memory(
+          neighbor,
+          key: ValueKey('share-neighbor-$styleId'),
+          fit: BoxFit.contain,
+          gaplessPlayback: true,
+        ),
+      );
+    }
+    if ((thumb == null || thumb.isEmpty) && (preview == null || preview.isEmpty)) {
+      return Center(
+        child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (thumb != null && thumb.isNotEmpty)
+          Image.memory(
+            thumb,
+            key: ValueKey('share-thumb-$styleId'),
+            fit: BoxFit.contain,
+            gaplessPlayback: true,
+          ),
+        if (preview != null && preview.isNotEmpty)
+          Image.memory(
+            preview,
+            key: ValueKey('share-preview-$styleId'),
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+          ),
+      ],
     );
   }
 
@@ -670,4 +807,24 @@ class _ThumbWait extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ShareRenderPayload {
+  final List<Uint8List> photos;
+  final List<DateTime?> dates;
+  final List<String?> locations;
+  final List<String> seeds;
+  final String watermark;
+  final String languageCode;
+  final ShareCaptionFont captionFont;
+
+  const _ShareRenderPayload({
+    required this.photos,
+    required this.dates,
+    required this.locations,
+    required this.seeds,
+    required this.watermark,
+    required this.languageCode,
+    required this.captionFont,
+  });
 }

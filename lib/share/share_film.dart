@@ -11,8 +11,8 @@ const _filmStyle = _Style(
   layouts: [],
 );
 
-const double _filmW = 1152;
-const double _filmH = 1728;
+const double _filmW = 2304;
+const double _filmH = 3456;
 const Color _filmPaper = Color(0xFFF4F0E6);
 const Color _filmBase = Color(0xFF141210);
 
@@ -99,10 +99,10 @@ void _filmStrip(
   canvas.rotate(angle);
   canvas.translate(-pivot.dx, -pivot.dy);
   canvas.drawRect(
-    Rect.fromLTWH(stripX, 6, stripW, ch),
+    Rect.fromLTWH(stripX, 12, stripW, ch),
     Paint()
       ..color = const Color(0x47282012)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 36),
   );
   canvas.drawRect(Rect.fromLTWH(stripX, -bleed, stripW, ch + bleed * 2), Paint()..color = _filmBase);
   final holeW = stripW * 0.052;
@@ -138,7 +138,7 @@ void _filmStrip(
   final edge = Paint()
     ..color = const Color(0x24F4F0E6)
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 1;
+    ..strokeWidth = 2;
   for (final gate in gates) {
     if (gate.y > ch + bleed || gate.y + frameH < -bleed) continue;
     final rect = Rect.fromLTWH(stripX + rebate, gate.y, frameW, frameH);
@@ -147,7 +147,7 @@ void _filmStrip(
       final focusY = partial ? 0.28 + ((gate.index * 3 + 2) % 5) * 0.11 : 0.5;
       _filmPhoto(canvas, photos[gate.photo], rect, style.saturate, grain, style.grain, focus, focusY);
     }
-    canvas.drawRect(rect.deflate(0.5), edge);
+    canvas.drawRect(rect.deflate(1.0), edge);
   }
   const midLabels = ['18', '18A', '19'];
   const sideLabels = ['7', '7A', '8', '8A', '9', '9A'];
@@ -156,11 +156,11 @@ void _filmStrip(
     final label = partial ? sideLabels[index] : midLabels[index];
     final ny = gate.y + frameH * 0.5;
     final nx = stripX < 0 ? stripX + stripW - rebate * 0.5 : stripX + rebate * 0.5;
-    if (nx < 8 || nx > cw - 8 || ny < 0 || ny > ch) continue;
+    if (nx < 16 || nx > cw - 16 || ny < 0 || ny > ch) continue;
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: TextStyle(color: const Color(0xC8E6D3B0), fontSize: math.max(11, stripW * 0.045), fontWeight: FontWeight.w600),
+        style: TextStyle(color: const Color(0xC8E6D3B0), fontSize: math.max(22, stripW * 0.045), fontWeight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
     );
@@ -175,7 +175,7 @@ void _filmStrip(
     final painter = TextPainter(
       text: TextSpan(
         text: watermark,
-        style: TextStyle(color: const Color(0xE6E6D3B0), fontSize: math.max(13, gap * 0.42), fontWeight: FontWeight.w600),
+        style: TextStyle(color: const Color(0xE6E6D3B0), fontSize: math.max(26, gap * 0.42), fontWeight: FontWeight.w600),
       ),
       textDirection: TextDirection.ltr,
     );

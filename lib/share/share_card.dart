@@ -21,6 +21,8 @@ part 'share_polaroid.dart';
 part 'share_print.dart';
 
 const int sharePhotoLimit = 100;
+const int shareThumbnailMaxDimension = 420;
+const int sharePreviewMaxDimension = 1728;
 
 class ShareStyle {
   final String id;
@@ -226,23 +228,16 @@ String? shareHolidayStickerPath(DateTime? date, {required String seed}) {
   return holiday.assetPath(variant);
 }
 
-/// Draws up to three prints on the chosen share background.
-///
-/// When [photoDates] is provided, each photo is checked independently against
-/// [HolidayRegistry]. Any photo taken on a holiday always (100%) receives a
-/// randomly selected sticker from that holiday on its Polaroid border.
-///
-/// Styles with Polaroid borders also render each photo's formatted date and
-/// optional [photoLocations] in the timeline Polaroid style.
-Future<Uint8List> composeShareCard(
+Future<ui.Image> _composeShareCardImage(
   List<Uint8List> photos, {
-  String styleId = 'desk',
-  String watermark = '光桌｜LightTable',
+  required String styleId,
+  required String watermark,
   List<DateTime?>? photoDates,
   List<String?>? photoLocations,
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  int? maxDimension,
 }) async {
   final style = _styles[styleId];
   if (style == null) {
@@ -272,8 +267,6 @@ Future<Uint8List> composeShareCard(
     final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
     stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
   }
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
   late final double cw;
   late final double ch;
   ui.Image? backImage;
@@ -283,9 +276,23 @@ Future<Uint8List> composeShareCard(
   } else {
     final back = await _background(style.asset);
     backImage = back;
-    canvas.drawImage(back, Offset.zero, Paint());
     cw = back.width.toDouble();
     ch = back.height.toDouble();
+  }
+  final maxSide = math.max(cw, ch);
+  final scale = (maxDimension != null && maxDimension > 0 && maxSide > maxDimension)
+      ? maxDimension / maxSide
+      : 1.0;
+  final outW = math.max(1, (cw * scale).round());
+  final outH = math.max(1, (ch * scale).round());
+
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  if (scale < 1.0) {
+    canvas.scale(scale, scale);
+  }
+  if (backImage != null) {
+    canvas.drawImage(backImage, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
   }
   final warmed = <ui.Image>[];
   if (style.film) {
@@ -295,13 +302,14 @@ Future<Uint8List> composeShareCard(
   } else if (style.gallery) {
     _paintGallery(canvas, cw, ch, decoded, style, watermark);
   } else if (style.frames) {
-    warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark));
+    final framePhotoMaxW = (1920.0 * scale).clamp(160.0, 1920.0);
+    warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark, maxPhotoWidth: framePhotoMaxW));
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
     await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers, captions: captions);
   }
   final picture = recorder.endRecording();
-  final out = await picture.toImage(cw.round(), ch.round());
+  final out = await picture.toImage(outW, outH);
   picture.dispose();
   for (final image in decoded) {
     image.dispose();
@@ -309,6 +317,40 @@ Future<Uint8List> composeShareCard(
   for (final image in warmed) {
     image.dispose();
   }
+  return out;
+}
+
+/// Draws up to three prints on the chosen share background at full resolution
+/// (or bounded by [maxDimension] when provided) and encodes as JPEG.
+///
+/// When [photoDates] is provided, each photo is checked independently against
+/// [HolidayRegistry]. Any photo taken on a holiday always (100%) receives a
+/// randomly selected sticker from that holiday on its Polaroid border.
+///
+/// Styles with Polaroid borders also render each photo's formatted date and
+/// optional [photoLocations] in the timeline Polaroid style.
+Future<Uint8List> composeShareCard(
+  List<Uint8List> photos, {
+  String styleId = 'desk',
+  String watermark = '光桌｜LightTable',
+  List<DateTime?>? photoDates,
+  List<String?>? photoLocations,
+  List<String>? photoSeeds,
+  String languageCode = 'zh',
+  ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  int? maxDimension,
+}) async {
+  final out = await _composeShareCardImage(
+    photos,
+    styleId: styleId,
+    watermark: watermark,
+    photoDates: photoDates,
+    photoLocations: photoLocations,
+    photoSeeds: photoSeeds,
+    languageCode: languageCode,
+    captionFont: captionFont,
+    maxDimension: maxDimension,
+  );
   final raw = await out.toByteData(format: ui.ImageByteFormat.rawRgba);
   final width = out.width;
   final height = out.height;
@@ -328,3 +370,82 @@ Future<Uint8List> composeShareCard(
   );
   return encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
 }
+
+Future<Uint8List> _composeShareCardPng(
+  List<Uint8List> photos, {
+  required String styleId,
+  required String watermark,
+  List<DateTime?>? photoDates,
+  List<String?>? photoLocations,
+  List<String>? photoSeeds,
+  String languageCode = 'zh',
+  ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  required int maxDimension,
+}) async {
+  final out = await _composeShareCardImage(
+    photos,
+    styleId: styleId,
+    watermark: watermark,
+    photoDates: photoDates,
+    photoLocations: photoLocations,
+    photoSeeds: photoSeeds,
+    languageCode: languageCode,
+    captionFont: captionFont,
+    maxDimension: maxDimension,
+  );
+  final png = await out.toByteData(format: ui.ImageByteFormat.png);
+  out.dispose();
+  if (png == null) return Uint8List(0);
+  return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+}
+
+/// Renders a fast low-resolution thumbnail of the share card (bounded by
+/// [maxDimension] pixels on its longest edge) for instant swipe transitions.
+Future<Uint8List> composeShareCardThumbnail(
+  List<Uint8List> photos, {
+  String styleId = 'desk',
+  String watermark = '光桌｜LightTable',
+  List<DateTime?>? photoDates,
+  List<String?>? photoLocations,
+  List<String>? photoSeeds,
+  String languageCode = 'zh',
+  ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  int maxDimension = shareThumbnailMaxDimension,
+}) =>
+    _composeShareCardPng(
+      photos,
+      styleId: styleId,
+      watermark: watermark,
+      photoDates: photoDates,
+      photoLocations: photoLocations,
+      photoSeeds: photoSeeds,
+      languageCode: languageCode,
+      captionFont: captionFont,
+      maxDimension: maxDimension,
+    );
+
+/// Renders a medium-resolution on-screen preview of the share card (bounded by
+/// [maxDimension] = 1728px, matching the previous full resolution) so the share
+/// preview stays crisp without incurring the 2x full-export rendering cost.
+Future<Uint8List> composeShareCardPreview(
+  List<Uint8List> photos, {
+  String styleId = 'desk',
+  String watermark = '光桌｜LightTable',
+  List<DateTime?>? photoDates,
+  List<String?>? photoLocations,
+  List<String>? photoSeeds,
+  String languageCode = 'zh',
+  ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  int maxDimension = sharePreviewMaxDimension,
+}) =>
+    _composeShareCardPng(
+      photos,
+      styleId: styleId,
+      watermark: watermark,
+      photoDates: photoDates,
+      photoLocations: photoLocations,
+      photoSeeds: photoSeeds,
+      languageCode: languageCode,
+      captionFont: captionFont,
+      maxDimension: maxDimension,
+    );

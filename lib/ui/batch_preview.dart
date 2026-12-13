@@ -13,6 +13,7 @@ import '../models/holiday.dart';
 import '../models/media_asset.dart';
 import '../theme/app_theme.dart';
 import '../timeline/time_resolution.dart';
+import 'preview/horizontal_swipe_controller.dart';
 import 'preview/polaroid_card.dart';
 import 'preview/slice_bar.dart';
 import 'preview/video_scrubber_bar.dart';
@@ -107,7 +108,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
 
   int get _zoomIndex => _zoomId == null ? -1 : widget.items.indexWhere((item) => item.id == _zoomId);
 
-  double get _pageStride => (_view == Size.zero ? 1.0 : _view.width) + 24.0;
+  double get _pageStride => HorizontalSwipeController.pageStrideFor(_view.width);
 
   MediaAsset? get _zoomedAsset {
     final idx = _zoomIndex;
@@ -819,20 +820,17 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
           return;
         }
         if (wasSwipingHorizontal) {
-          final step = _zoom.horizontalSwipeStep(event);
           final idx = _zoomIndex;
-          final canStep = step != 0 && idx >= 0 && idx + step >= 0 && idx + step < widget.items.length;
-          if (canStep) {
-            _zoom.animateHorizontalSwipe(
-              targetDx: -step * _pageStride,
-              disableAnimations: reduce,
-              onComplete: () {
-                if (mounted) _stepPhoto(step);
-              },
-            );
-          } else {
-            _zoom.finishHorizontalSwipe(disableAnimations: reduce);
-          }
+          _zoom.horizontalSwipe.finishDrag(
+            event,
+            canStepPrev: idx > 0,
+            canStepNext: idx >= 0 && idx + 1 < widget.items.length,
+            pageStride: _pageStride,
+            disableAnimations: reduce,
+            onCommitStep: (step) {
+              if (mounted) _stepPhoto(step);
+            },
+          );
           return;
         }
         if (!wasDrag && !held && event is PointerUpEvent) {

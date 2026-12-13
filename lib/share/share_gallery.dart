@@ -70,10 +70,10 @@ void _hung(Canvas canvas, double cw, double ch, ui.Image photo, _Slot slot, _Sty
   canvas.translate(slot.x * cw, slot.y * ch);
   final outer = Rect.fromCenter(center: Offset.zero, width: pw, height: ph);
   canvas.drawRect(
-    outer.shift(const Offset(0, 8)),
+    outer.shift(const Offset(0, 16)),
     Paint()
       ..color = const Color(0x48202818)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24),
   );
   canvas.drawRect(outer, Paint()..color = const Color(0xFF2E2924));
   canvas.drawRect(outer.deflate(edge), Paint()..color = style.frame);
