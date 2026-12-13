@@ -22,6 +22,14 @@ String polaroidFrontCaption(BuildContext context, MediaAsset asset) {
   return '${enMonthDay(local)}  $hh:$mm';
 }
 
+/// Formats the localized city name printed on the front of a Polaroid card,
+/// or returns null when the asset has no location.
+String? polaroidFrontLocation(BuildContext context, MediaAsset asset) {
+  final city = asset.gps?.cityName;
+  if (city == null || city.isEmpty) return null;
+  return localizeCityName(city, Localizations.localeOf(context).languageCode);
+}
+
 /// Snaps a horizontal grid [offset] to the adjacent photo edge along [delta].
 double snapPhotoEdge(double offset, double stride, double max, {double delta = 0}) {
   if (stride <= 1 || max <= 0) return 0;
@@ -119,6 +127,7 @@ Widget buildPlacedPolaroidCard({
             asset: asset,
             flipped: flipped,
             caption: polaroidFrontCaption(context, asset),
+            location: polaroidFrontLocation(context, asset),
             locateLabel: locateLabel,
             locateKey: locateKey,
             holiday: holiday,
@@ -134,6 +143,7 @@ class PolaroidCard extends StatelessWidget {
   final MediaAsset asset;
   final bool flipped;
   final String caption;
+  final String? location;
   final String locateLabel;
   final GlobalKey locateKey;
   final Holiday? holiday;
@@ -143,6 +153,7 @@ class PolaroidCard extends StatelessWidget {
     required this.asset,
     required this.flipped,
     required this.caption,
+    this.location,
     required this.locateLabel,
     required this.locateKey,
     this.holiday,
@@ -154,7 +165,7 @@ class PolaroidCard extends StatelessWidget {
     return _Flip(
       flipped: flipped,
       duration: reduce ? Duration.zero : const Duration(milliseconds: 520),
-      front: _Face(asset: asset, caption: caption, holiday: holiday),
+      front: _Face(asset: asset, caption: caption, location: location, holiday: holiday),
       back: _Back(asset: asset, locateLabel: locateLabel, locateKey: locateKey),
     );
   }
@@ -223,9 +234,10 @@ class _FlipState extends State<_Flip> with SingleTickerProviderStateMixin {
 class _Face extends StatelessWidget {
   final MediaAsset asset;
   final String caption;
+  final String? location;
   final Holiday? holiday;
 
-  const _Face({required this.asset, required this.caption, this.holiday});
+  const _Face({required this.asset, required this.caption, this.location, this.holiday});
 
   @override
   Widget build(BuildContext context) {
@@ -238,7 +250,7 @@ class _Face extends StatelessWidget {
             boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 22, offset: Offset(0, 12))],
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
             child: Column(
               children: [
                 Expanded(
@@ -266,15 +278,37 @@ class _Face extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 SizedBox(
-                  height: 16,
+                  height: 30,
                   width: double.infinity,
-                  child: Text(
-                    caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: DeskColors.ink, fontSize: 12, fontWeight: FontWeight.w600),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: DeskColors.ink,
+                          fontSize: 12,
+                          height: 1.15,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      Text(
+                        location ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF6E6558),
+                          fontSize: 10.5,
+                          height: 1.2,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],

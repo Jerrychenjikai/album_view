@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import '../l10n/app_localizations.dart';
 import '../models/holiday.dart';
 import '../timeline/day_number.dart';
+import '../timeline/time_resolution.dart';
 
 part 'share_album.dart';
 part 'share_board.dart';
@@ -120,6 +121,25 @@ class _ShareSticker {
   const _ShareSticker({required this.image, required this.seed});
 }
 
+class _ShareCaption {
+  final String time;
+  final String location;
+
+  const _ShareCaption({this.time = '', this.location = ''});
+
+  bool get isEmpty => time.isEmpty && location.isEmpty;
+}
+
+/// Formats the date label printed on the Polaroid border in a share card.
+String sharePolaroidTimeLabel(DateTime? date, {String languageCode = 'zh'}) {
+  if (date == null) return '';
+  final local = date.toLocal();
+  if (languageCode == 'zh') {
+    return '${local.year}年${local.month}月${local.day}日';
+  }
+  return '${enMonthDay(local)}, ${local.year}';
+}
+
 Future<ui.Image?> _loadHolidaySticker(String assetPath) async {
   final cached = _holidayStickers[assetPath];
   if (cached != null) return cached;
@@ -194,12 +214,17 @@ String? shareHolidayStickerPath(DateTime? date, {required String seed}) {
 /// When [photoDates] is provided, each photo is checked independently against
 /// [HolidayRegistry]. Any photo taken on a holiday always (100%) receives a
 /// randomly selected sticker from that holiday on its Polaroid border.
+///
+/// Styles with Polaroid borders also render each photo's formatted date and
+/// optional [photoLocations] in the timeline Polaroid style.
 Future<Uint8List> composeShareCard(
   List<Uint8List> photos, {
   String styleId = 'desk',
   String watermark = '光桌｜LightTable',
   List<DateTime?>? photoDates,
+  List<String?>? photoLocations,
   List<String>? photoSeeds,
+  String languageCode = 'zh',
 }) async {
   final style = _styles[styleId];
   if (style == null) {
@@ -207,12 +232,20 @@ Future<Uint8List> composeShareCard(
   }
   final decoded = <ui.Image>[];
   final stickers = <_ShareSticker?>[];
+  final captions = <_ShareCaption>[];
   final limit = math.min(3, photos.length);
   for (var i = 0; i < limit; i++) {
     final image = await _decode(photos[i]);
     if (image == null) continue;
     decoded.add(image);
     final date = photoDates != null && i < photoDates.length ? photoDates[i] : null;
+    final location = photoLocations != null && i < photoLocations.length ? (photoLocations[i]?.trim() ?? '') : '';
+    captions.add(
+      _ShareCaption(
+        time: sharePolaroidTimeLabel(date, languageCode: languageCode),
+        location: location,
+      ),
+    );
     final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
         ? photoSeeds[i]
         : 'share-$i-${date?.toIso8601String() ?? ''}';
@@ -239,14 +272,14 @@ Future<Uint8List> composeShareCard(
   if (style.film) {
     await _paintFilm(canvas, cw, ch, decoded, style, watermark);
   } else if (style.polaroid) {
-    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark, stickers: stickers);
+    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark, stickers: stickers, captions: captions);
   } else if (style.gallery) {
     _paintGallery(canvas, cw, ch, decoded, style, watermark);
   } else if (style.frames) {
     warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark));
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
-    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers);
+    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers, captions: captions);
   }
   final picture = recorder.endRecording();
   final out = await picture.toImage(cw.round(), ch.round());

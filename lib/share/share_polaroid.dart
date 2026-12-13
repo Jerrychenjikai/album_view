@@ -19,6 +19,7 @@ void _paintPolaroidDesk(
   _Style style,
   String watermark, {
   List<_ShareSticker?> stickers = const [],
+  List<_ShareCaption> captions = const [],
 }) {
   final cw = back.width.toDouble();
   final ch = back.height.toDouble();
@@ -38,16 +39,31 @@ void _paintPolaroidDesk(
     final slot = extra[slotIndex];
     final photoIndex = slotIndex + 1;
     final sticker = photoIndex < stickers.length ? stickers[photoIndex] : null;
+    final caption = photoIndex < captions.length ? captions[photoIndex] : null;
     final pw = slot.w * cw;
     final ph = pw * 1.22;
     canvas.save();
     canvas.translate(slot.x * cw, slot.y * ch);
     canvas.rotate(slot.rot);
-    _paintPolaroid(canvas, pw, ph, photos[photoIndex], style, null, false, true, null, watermark, sticker: sticker);
+    _paintPolaroid(
+      canvas,
+      pw,
+      ph,
+      photos[photoIndex],
+      style,
+      null,
+      false,
+      true,
+      null,
+      watermark,
+      sticker: sticker,
+      caption: caption,
+    );
     canvas.restore();
   }
   if (photos.isNotEmpty) {
     final sticker = stickers.isNotEmpty ? stickers.first : null;
+    final caption = captions.isNotEmpty ? captions.first : null;
     final pw = cw * 0.38;
     final ph = pw * 1.22;
     final rot = math.atan(lipM);
@@ -71,6 +87,7 @@ void _paintPolaroidDesk(
       null,
       watermark,
       sticker: sticker,
+      caption: caption,
       avoidTopSticker: true,
     );
     canvas.restore();

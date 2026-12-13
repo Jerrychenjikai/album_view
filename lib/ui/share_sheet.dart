@@ -82,9 +82,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       } else {
         _spread.animateTo(1, curve: Curves.easeOutCubic);
       }
+      _rebuild();
     });
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
-    _rebuild();
   }
 
   @override
@@ -155,9 +155,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
 
   Future<void> _rebuild() async {
     final ticket = ++_ticket;
-    final watermark = Localizations.of<AppLocalizations>(context, AppLocalizations)?.shareWatermark ?? 'LightTable';
+    final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final watermark = l10n?.shareWatermark ?? 'LightTable';
+    final languageCode = Localizations.maybeLocaleOf(context)?.languageCode ?? 'zh';
     final photos = <Uint8List>[];
     final photoDates = <DateTime?>[];
+    final photoLocations = <String?>[];
     final photoSeeds = <String>[];
     for (final id in _picked) {
       MediaAsset? asset;
@@ -169,6 +172,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       if (bytes != null && bytes.isNotEmpty) {
         photos.add(bytes);
         photoDates.add(asset.createdAt);
+        final city = asset.gps?.cityName;
+        photoLocations.add(city == null || city.isEmpty ? null : localizeCityName(city, languageCode));
         photoSeeds.add('${asset.id}-share');
       }
     }
@@ -178,7 +183,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         styleId: shareStyles[_style].id,
         watermark: watermark,
         photoDates: photoDates,
+        photoLocations: photoLocations,
         photoSeeds: photoSeeds,
+        languageCode: languageCode,
       );
       if (!mounted || ticket != _ticket) return;
       final slide = _pendingSlide;

@@ -27,6 +27,92 @@ void _watermark(Canvas canvas, double y, double width, Color color, String water
   painter.paint(canvas, Offset(-painter.width / 2, y - painter.height / 2));
 }
 
+void _paintPolaroidChin(
+  Canvas canvas,
+  Rect frame,
+  Rect window,
+  double pw,
+  Color ink,
+  bool mark,
+  String watermark,
+  _ShareCaption? caption,
+) {
+  final chinH = frame.bottom - window.bottom;
+  final chinCenterY = window.bottom + chinH / 2;
+  if (caption == null || caption.isEmpty) {
+    if (mark) _watermark(canvas, chinCenterY, pw * 0.9, ink, watermark);
+    return;
+  }
+
+  var captionMaxW = window.width;
+  if (mark && watermark.isNotEmpty) {
+    final wmSize = math.min(pw * 0.044, chinH * 0.26).clamp(9.0, 22.0);
+    final wmPainter = TextPainter(
+      text: TextSpan(
+        text: watermark,
+        style: TextStyle(
+          color: ink.withValues(alpha: 0.72),
+          fontSize: wmSize,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    );
+    wmPainter.layout(maxWidth: window.width * 0.45);
+    wmPainter.paint(canvas, Offset(window.right - wmPainter.width, chinCenterY - wmPainter.height / 2));
+    captionMaxW = math.max(0.0, window.width - wmPainter.width - pw * 0.04);
+  }
+
+  if (captionMaxW <= 0) return;
+
+  final timeSize = math.min(pw * 0.062, chinH * 0.32).clamp(10.0, 30.0);
+  final locSize = math.min(pw * 0.054, chinH * 0.28).clamp(9.0, 26.0);
+  final timeLineH = timeSize * 1.15;
+  final locLineH = locSize * 1.2;
+  final topY = chinCenterY - (timeLineH + locLineH) / 2;
+
+  if (caption.time.isNotEmpty) {
+    final timePainter = TextPainter(
+      text: TextSpan(
+        text: caption.time,
+        style: TextStyle(
+          color: ink,
+          fontSize: timeSize,
+          height: 1.15,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    );
+    timePainter.layout(maxWidth: captionMaxW);
+    timePainter.paint(canvas, Offset(window.left, topY));
+  }
+
+  if (caption.location.isNotEmpty) {
+    final locPainter = TextPainter(
+      text: TextSpan(
+        text: caption.location,
+        style: TextStyle(
+          color: ink.withValues(alpha: 0.72),
+          fontSize: locSize,
+          height: 1.2,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    );
+    locPainter.layout(maxWidth: captionMaxW);
+    locPainter.paint(canvas, Offset(window.left, topY + timeLineH));
+  }
+}
+
 void _drawHolidaySticker(
   Canvas canvas,
   double pw,
@@ -88,6 +174,7 @@ void _paintPolaroid(
   ui.Image? grain,
   String watermark, {
   _ShareSticker? sticker,
+  _ShareCaption? caption,
   bool avoidTopSticker = false,
 }) {
   final pad = pw * style.pad;
@@ -131,9 +218,7 @@ void _paintPolaroid(
       ..colorFilter = ColorFilter.matrix(_saturation(style.saturate)),
   );
   canvas.restore();
-  if (mark) {
-    _watermark(canvas, window.bottom + (frame.bottom - window.bottom) / 2, pw * 0.9, style.ink, watermark);
-  }
+  _paintPolaroidChin(canvas, frame, window, pw, style.ink, mark, watermark, caption);
   if (style.grain > 0) {
     canvas.drawRect(
       window,
@@ -198,6 +283,7 @@ Future<void> _polaroid(
   ui.Image? grain,
   String watermark, {
   _ShareSticker? sticker,
+  _ShareCaption? caption,
 }) async {
   final pw = slot.w * cw;
   final ph = pw * 1.22;
@@ -207,7 +293,20 @@ Future<void> _polaroid(
     final recorder = ui.PictureRecorder();
     final local = Canvas(recorder);
     local.translate(width / 2, height / 2);
-    _paintPolaroid(local, pw, ph, photo, style, pin, slot.mark, false, grain, watermark, sticker: sticker);
+    _paintPolaroid(
+      local,
+      pw,
+      ph,
+      photo,
+      style,
+      pin,
+      slot.mark,
+      false,
+      grain,
+      watermark,
+      sticker: sticker,
+      caption: caption,
+    );
     final picture = recorder.endRecording();
     final raster = await picture.toImage(width, height);
     picture.dispose();
@@ -222,7 +321,20 @@ Future<void> _polaroid(
   canvas.save();
   canvas.translate(slot.x * cw, slot.y * ch);
   canvas.rotate(slot.rot);
-  _paintPolaroid(canvas, pw, ph, photo, style, pin, slot.mark, true, grain, watermark, sticker: sticker);
+  _paintPolaroid(
+    canvas,
+    pw,
+    ph,
+    photo,
+    style,
+    pin,
+    slot.mark,
+    true,
+    grain,
+    watermark,
+    sticker: sticker,
+    caption: caption,
+  );
   canvas.restore();
 }
 
@@ -235,11 +347,13 @@ Future<void> _paintPrints(
   ui.Image? grain,
   String watermark, {
   List<_ShareSticker?> stickers = const [],
+  List<_ShareCaption> captions = const [],
 }) async {
   final slots = style.layouts[photos.length - 1];
   final order = photos.length == 3 ? [0, 2, 1] : List<int>.generate(photos.length, (index) => index);
   for (final index in order) {
     final sticker = index < stickers.length ? stickers[index] : null;
+    final caption = index < captions.length ? captions[index] : null;
     await _polaroid(
       canvas,
       cw,
@@ -251,6 +365,7 @@ Future<void> _paintPrints(
       grain,
       watermark,
       sticker: sticker,
+      caption: caption,
     );
   }
 }
