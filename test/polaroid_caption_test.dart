@@ -158,13 +158,15 @@ void main() {
       });
     });
 
-    testWidgets('switching captionFont between standard and handwriting changes Polaroid output', (tester) async {
+    testWidgets('switching captionFont between standard and custom fonts changes Polaroid output', (tester) async {
       final photo = _samplePhotoBytes();
       final dates = [DateTime(2024, 6, 2, 10, 15)];
       final locations = ['多伦多'];
 
       expect(ShareCaptionFont.standard.fontFamily, isNull);
-      expect(ShareCaptionFont.handwriting.fontFamily, 'ShareHandwriting');
+      expect(ShareCaptionFont.yrdzst.fontFamily, 'YRDZST');
+      expect(ShareCaptionFont.zcoolKuaile.fontFamily, 'ZCOOLKuaiLe');
+      expect(ShareCaptionFont.zhiMangXing.fontFamily, 'ZhiMangXing');
 
       await tester.runAsync(() async {
         final standard = await composeShareCard(
@@ -176,22 +178,29 @@ void main() {
           languageCode: 'zh',
           captionFont: ShareCaptionFont.standard,
         );
-        final handwriting = await composeShareCard(
-          [photo],
-          styleId: 'desk',
-          watermark: '光桌｜LightTable',
-          photoDates: dates,
-          photoLocations: locations,
-          languageCode: 'zh',
-          captionFont: ShareCaptionFont.handwriting,
-        );
         expect(standard, isNotEmpty);
-        expect(handwriting, isNotEmpty);
-        expect(handwriting, isNot(equals(standard)));
+
+        for (final font in const [
+          ShareCaptionFont.yrdzst,
+          ShareCaptionFont.zcoolKuaile,
+          ShareCaptionFont.zhiMangXing,
+        ]) {
+          final rendered = await composeShareCard(
+            [photo],
+            styleId: 'desk',
+            watermark: '光桌｜LightTable',
+            photoDates: dates,
+            photoLocations: locations,
+            languageCode: 'zh',
+            captionFont: font,
+          );
+          expect(rendered, isNotEmpty, reason: 'Expected output for $font');
+          expect(rendered, isNot(equals(standard)), reason: 'Expected $font to differ from standard font');
+        }
       });
     });
 
-    testWidgets('ShareSheet settings dropdown exposes Font submenu with default and handwriting options', (tester) async {
+    testWidgets('ShareSheet settings dropdown exposes Font submenu with default and all three custom fonts', (tester) async {
       final items = [
         MediaAsset(
           id: 'share-photo-1',
@@ -229,16 +238,18 @@ void main() {
       await tester.tap(find.text('字体'));
       await tester.pumpAndSettle();
 
-      // Level 2 shows "默认" and "手写体".
+      // Level 2 shows default and the three custom fonts.
       expect(find.text('默认'), findsOneWidget);
-      expect(find.text('手写体'), findsOneWidget);
+      expect(find.text('杨任东竹石体'), findsOneWidget);
+      expect(find.text('ZCOOL KuaiLe'), findsOneWidget);
+      expect(find.text('Zhi Mang Xing'), findsOneWidget);
 
-      // Select "手写体".
-      await tester.tap(find.text('手写体'));
+      // Select "杨任东竹石体".
+      await tester.tap(find.text('杨任东竹石体'));
       await tester.pumpAndSettle();
 
       // Menu closes cleanly after selection.
-      expect(find.text('手写体'), findsNothing);
+      expect(find.text('杨任东竹石体'), findsNothing);
     });
   });
 }

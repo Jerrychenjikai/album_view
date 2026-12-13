@@ -373,7 +373,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                   style: TextStyle(
                     color: _captionFont == font ? DeskColors.amber : DeskColors.paper,
                     fontFamily: font.fontFamily,
-                    fontSize: font == ShareCaptionFont.handwriting ? 16 : 13,
+                    fontSize: font == ShareCaptionFont.standard ? 13 : 15,
                   ),
                 ),
               ),

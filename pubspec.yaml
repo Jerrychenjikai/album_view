@@ -92,9 +92,15 @@ flutter:
     - assets/holidays/
 
   fonts:
-    - family: ShareHandwriting
+    - family: YRDZST
       fonts:
-        - asset: assets/fonts/LongCang-Regular.ttf
+        - asset: assets/fonts/YRDZST-Regular.ttf
+    - family: ZCOOLKuaiLe
+      fonts:
+        - asset: assets/fonts/ZCOOLKuaiLe-Regular.ttf
+    - family: ZhiMangXing
+      fonts:
+        - asset: assets/fonts/ZhiMangXing-Regular.ttf
 
 flutter_launcher_icons:
   android: "launcher_icon"

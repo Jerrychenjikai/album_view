@@ -290,7 +290,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareFontDefault => 'Default';
 
   @override
-  String get shareFontHandwriting => 'Handwriting';
+  String get shareFontYrdzst => 'YangRenDong ZhuShiTi';
+
+  @override
+  String get shareFontZcoolKuaile => 'ZCOOL KuaiLe';
+
+  @override
+  String get shareFontZhiMangXing => 'Zhi Mang Xing';
 
   @override
   String get emptySystemAlbum =>

@@ -268,7 +268,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareFontDefault => '默认';
 
   @override
-  String get shareFontHandwriting => '手写体';
+  String get shareFontYrdzst => '杨任东竹石体';
+
+  @override
+  String get shareFontZcoolKuaile => 'ZCOOL KuaiLe';
+
+  @override
+  String get shareFontZhiMangXing => 'Zhi Mang Xing';
 
   @override
   String get emptySystemAlbum => '相册里没有照片。\n如果刚允许了权限，点「读取」再试一次。';

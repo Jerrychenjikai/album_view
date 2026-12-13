@@ -578,11 +578,23 @@ abstract class AppLocalizations {
   /// **'Default'**
   String get shareFontDefault;
 
-  /// No description provided for @shareFontHandwriting.
+  /// No description provided for @shareFontYrdzst.
   ///
   /// In en, this message translates to:
-  /// **'Handwriting'**
-  String get shareFontHandwriting;
+  /// **'YangRenDong ZhuShiTi'**
+  String get shareFontYrdzst;
+
+  /// No description provided for @shareFontZcoolKuaile.
+  ///
+  /// In en, this message translates to:
+  /// **'ZCOOL KuaiLe'**
+  String get shareFontZcoolKuaile;
+
+  /// No description provided for @shareFontZhiMangXing.
+  ///
+  /// In en, this message translates to:
+  /// **'Zhi Mang Xing'**
+  String get shareFontZhiMangXing;
 
   /// No description provided for @emptySystemAlbum.
   ///

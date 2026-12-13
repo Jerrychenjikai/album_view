@@ -58,16 +58,22 @@ const List<ShareStyle> shareStyles = [
 /// Font options for date and location captions on exported Polaroid borders.
 enum ShareCaptionFont {
   standard,
-  handwriting;
+  yrdzst,
+  zcoolKuaile,
+  zhiMangXing;
 
   String? get fontFamily => switch (this) {
         ShareCaptionFont.standard => null,
-        ShareCaptionFont.handwriting => 'ShareHandwriting',
+        ShareCaptionFont.yrdzst => 'YRDZST',
+        ShareCaptionFont.zcoolKuaile => 'ZCOOLKuaiLe',
+        ShareCaptionFont.zhiMangXing => 'ZhiMangXing',
       };
 
   String localizedLabel(AppLocalizations l10n) => switch (this) {
         ShareCaptionFont.standard => l10n.shareFontDefault,
-        ShareCaptionFont.handwriting => l10n.shareFontHandwriting,
+        ShareCaptionFont.yrdzst => l10n.shareFontYrdzst,
+        ShareCaptionFont.zcoolKuaile => l10n.shareFontZcoolKuaile,
+        ShareCaptionFont.zhiMangXing => l10n.shareFontZhiMangXing,
       };
 }
 
