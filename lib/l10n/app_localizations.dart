@@ -560,6 +560,30 @@ abstract class AppLocalizations {
   /// **'LightTable'**
   String get shareWatermark;
 
+  /// No description provided for @shareSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get shareSettings;
+
+  /// No description provided for @shareSettingsFont.
+  ///
+  /// In en, this message translates to:
+  /// **'Font'**
+  String get shareSettingsFont;
+
+  /// No description provided for @shareFontDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get shareFontDefault;
+
+  /// No description provided for @shareFontHandwriting.
+  ///
+  /// In en, this message translates to:
+  /// **'Handwriting'**
+  String get shareFontHandwriting;
+
   /// No description provided for @emptySystemAlbum.
   ///
   /// In en, this message translates to:

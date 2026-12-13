@@ -67,8 +67,13 @@ void _paintPolaroidChin(
 
   if (captionMaxW <= 0) return;
 
-  final timeSize = math.min(pw * 0.062, chinH * 0.32).clamp(10.0, 30.0);
-  final locSize = math.min(pw * 0.054, chinH * 0.28).clamp(9.0, 26.0);
+  final isHandwriting = caption.fontFamily != null;
+  final timeSize = math
+      .min(pw * (isHandwriting ? 0.072 : 0.062), chinH * (isHandwriting ? 0.38 : 0.32))
+      .clamp(10.0, isHandwriting ? 36.0 : 30.0);
+  final locSize = math
+      .min(pw * (isHandwriting ? 0.062 : 0.054), chinH * (isHandwriting ? 0.32 : 0.28))
+      .clamp(9.0, isHandwriting ? 30.0 : 26.0);
   final timeLineH = timeSize * 1.15;
   final locLineH = locSize * 1.2;
   final topY = chinCenterY - (timeLineH + locLineH) / 2;
@@ -79,9 +84,10 @@ void _paintPolaroidChin(
         text: caption.time,
         style: TextStyle(
           color: ink,
+          fontFamily: caption.fontFamily,
           fontSize: timeSize,
           height: 1.15,
-          fontWeight: FontWeight.w600,
+          fontWeight: isHandwriting ? FontWeight.w400 : FontWeight.w600,
           letterSpacing: 0.2,
         ),
       ),
@@ -99,9 +105,10 @@ void _paintPolaroidChin(
         text: caption.location,
         style: TextStyle(
           color: ink.withValues(alpha: 0.72),
+          fontFamily: caption.fontFamily,
           fontSize: locSize,
           height: 1.2,
-          fontWeight: FontWeight.w500,
+          fontWeight: isHandwriting ? FontWeight.w400 : FontWeight.w500,
         ),
       ),
       textDirection: TextDirection.ltr,

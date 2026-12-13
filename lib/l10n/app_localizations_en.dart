@@ -281,6 +281,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareWatermark => 'LightTable';
 
   @override
+  String get shareSettings => 'Settings';
+
+  @override
+  String get shareSettingsFont => 'Font';
+
+  @override
+  String get shareFontDefault => 'Default';
+
+  @override
+  String get shareFontHandwriting => 'Handwriting';
+
+  @override
   String get emptySystemAlbum =>
       'No photos in album.\nIf you just granted permission, tap \"Reload\" to try again.';
 

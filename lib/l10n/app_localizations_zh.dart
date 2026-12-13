@@ -259,6 +259,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareWatermark => '光桌｜LightTable';
 
   @override
+  String get shareSettings => '设置';
+
+  @override
+  String get shareSettingsFont => '字体';
+
+  @override
+  String get shareFontDefault => '默认';
+
+  @override
+  String get shareFontHandwriting => '手写体';
+
+  @override
   String get emptySystemAlbum => '相册里没有照片。\n如果刚允许了权限，点「读取」再试一次。';
 
   @override

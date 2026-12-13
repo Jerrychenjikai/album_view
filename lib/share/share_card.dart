@@ -53,6 +53,22 @@ const List<ShareStyle> shareStyles = [
   ShareStyle('polaroid', '拍立得'),
 ];
 
+/// Font options for date and location captions on exported Polaroid borders.
+enum ShareCaptionFont {
+  standard,
+  handwriting;
+
+  String? get fontFamily => switch (this) {
+        ShareCaptionFont.standard => null,
+        ShareCaptionFont.handwriting => 'ShareHandwriting',
+      };
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        ShareCaptionFont.standard => l10n.shareFontDefault,
+        ShareCaptionFont.handwriting => l10n.shareFontHandwriting,
+      };
+}
+
 class _Slot {
   final double x;
   final double y;
@@ -124,8 +140,9 @@ class _ShareSticker {
 class _ShareCaption {
   final String time;
   final String location;
+  final String? fontFamily;
 
-  const _ShareCaption({this.time = '', this.location = ''});
+  const _ShareCaption({this.time = '', this.location = '', this.fontFamily});
 
   bool get isEmpty => time.isEmpty && location.isEmpty;
 }
@@ -225,6 +242,7 @@ Future<Uint8List> composeShareCard(
   List<String?>? photoLocations,
   List<String>? photoSeeds,
   String languageCode = 'zh',
+  ShareCaptionFont captionFont = ShareCaptionFont.standard,
 }) async {
   final style = _styles[styleId];
   if (style == null) {
@@ -244,6 +262,7 @@ Future<Uint8List> composeShareCard(
       _ShareCaption(
         time: sharePolaroidTimeLabel(date, languageCode: languageCode),
         location: location,
+        fontFamily: captionFont.fontFamily,
       ),
     );
     final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)

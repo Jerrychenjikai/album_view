@@ -42,6 +42,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   Uint8List? _card;
   Uint8List? _outgoing;
   int _style = 0;
+  ShareCaptionFont _captionFont = ShareCaptionFont.standard;
   int _ticket = 0;
   int _slideDir = 0;
   int _pendingSlide = 0;
@@ -186,6 +187,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         photoLocations: photoLocations,
         photoSeeds: photoSeeds,
         languageCode: languageCode,
+        captionFont: _captionFont,
       );
       if (!mounted || ticket != _ticket) return;
       final slide = _pendingSlide;
@@ -229,6 +231,77 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _pendingSlide = dir;
     setState(() => _style = next);
     _rebuild();
+  }
+
+  void _setCaptionFont(ShareCaptionFont font) {
+    if (_captionFont == font) return;
+    setState(() => _captionFont = font);
+    _rebuild();
+  }
+
+  Widget _settingsMenu(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final menuStyle = MenuStyle(
+      backgroundColor: const WidgetStatePropertyAll(DeskColors.raised),
+      side: const WidgetStatePropertyAll(BorderSide(color: DeskColors.line)),
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+    );
+    const itemStyle = ButtonStyle(
+      foregroundColor: WidgetStatePropertyAll(DeskColors.paper),
+      iconColor: WidgetStatePropertyAll(DeskColors.muted),
+    );
+    return MenuAnchor(
+      style: menuStyle,
+      menuChildren: [
+        SubmenuButton(
+          menuStyle: menuStyle,
+          style: itemStyle,
+          menuChildren: [
+            for (final font in ShareCaptionFont.values)
+              MenuItemButton(
+                style: itemStyle,
+                leadingIcon: Icon(
+                  Icons.check,
+                  size: 16,
+                  color: _captionFont == font ? DeskColors.amber : Colors.transparent,
+                ),
+                onPressed: () => _setCaptionFont(font),
+                child: Text(
+                  font.localizedLabel(l10n),
+                  style: TextStyle(
+                    color: _captionFont == font ? DeskColors.amber : DeskColors.paper,
+                    fontFamily: font.fontFamily,
+                    fontSize: font == ShareCaptionFont.handwriting ? 16 : 13,
+                  ),
+                ),
+              ),
+          ],
+          child: Text(
+            l10n.shareSettingsFont,
+            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+          ),
+        ),
+      ],
+      builder: (context, controller, _) {
+        return TextButton(
+          onPressed: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l10n.shareSettings, style: const TextStyle(color: DeskColors.paper)),
+              const SizedBox(width: 2),
+              const Icon(Icons.arrow_drop_down, size: 18, color: DeskColors.muted),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _requestClose() async {
@@ -332,6 +405,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                                   style: const TextStyle(color: DeskColors.muted, fontSize: 13),
                                 ),
                               ),
+                              _settingsMenu(context),
                               TextButton(
                                 key: _exportKey,
                                 onPressed: _export,

@@ -91,6 +91,11 @@ flutter:
     - assets/share_polaroid.jpg
     - assets/holidays/
 
+  fonts:
+    - family: ShareHandwriting
+      fonts:
+        - asset: assets/fonts/LongCang-Regular.ttf
+
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
