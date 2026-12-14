@@ -77,6 +77,56 @@ enum ShareCaptionFont {
       };
 }
 
+/// Separator style for dates on exported Polaroid borders.
+enum ShareDateSeparator {
+  named,
+  dash,
+  dot,
+}
+
+/// Component order for English dates on exported Polaroid borders.
+enum ShareDateOrder {
+  mdy,
+  dmy,
+  ymd,
+}
+
+/// Configurable date format for exported Polaroid borders.
+class ShareDateFormat {
+  final ShareDateSeparator separator;
+  final ShareDateOrder order;
+  final bool showYear;
+
+  const ShareDateFormat({
+    this.separator = ShareDateSeparator.named,
+    this.order = ShareDateOrder.mdy,
+    this.showYear = true,
+  });
+
+  ShareDateFormat copyWith({
+    ShareDateSeparator? separator,
+    ShareDateOrder? order,
+    bool? showYear,
+  }) {
+    return ShareDateFormat(
+      separator: separator ?? this.separator,
+      order: order ?? this.order,
+      showYear: showYear ?? this.showYear,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShareDateFormat &&
+          separator == other.separator &&
+          order == other.order &&
+          showYear == other.showYear;
+
+  @override
+  int get hashCode => Object.hash(separator, order, showYear);
+}
+
 class _Slot {
   final double x;
   final double y;
@@ -156,13 +206,42 @@ class _ShareCaption {
 }
 
 /// Formats the date label printed on the Polaroid border in a share card.
-String sharePolaroidTimeLabel(DateTime? date, {String languageCode = 'zh'}) {
+String sharePolaroidTimeLabel(
+  DateTime? date, {
+  String languageCode = 'zh',
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+}) {
   if (date == null) return '';
   final local = date.toLocal();
+  final y = '${local.year}';
+  final m = local.month.toString().padLeft(2, '0');
+  final d = local.day.toString().padLeft(2, '0');
+
   if (languageCode == 'zh') {
-    return '${local.year}年${local.month}月${local.day}日';
+    return switch (dateFormat.separator) {
+      ShareDateSeparator.named => dateFormat.showYear
+          ? '${local.year}年${local.month}月${local.day}日'
+          : '${local.month}月${local.day}日',
+      ShareDateSeparator.dash => dateFormat.showYear ? '$y-$m-$d' : '$m-$d',
+      ShareDateSeparator.dot => dateFormat.showYear ? '$y.$m.$d' : '$m.$d',
+    };
   }
-  return '${enMonthDay(local)}, ${local.year}';
+
+  if (dateFormat.separator == ShareDateSeparator.named) {
+    final mon = enMonthName(local.month);
+    return switch (dateFormat.order) {
+      ShareDateOrder.mdy => dateFormat.showYear ? '$mon ${local.day}, $y' : '$mon ${local.day}',
+      ShareDateOrder.dmy => dateFormat.showYear ? '${local.day} $mon $y' : '${local.day} $mon',
+      ShareDateOrder.ymd => dateFormat.showYear ? '$y $mon ${local.day}' : '$mon ${local.day}',
+    };
+  }
+
+  final sep = dateFormat.separator == ShareDateSeparator.dash ? '-' : '.';
+  return switch (dateFormat.order) {
+    ShareDateOrder.mdy => dateFormat.showYear ? '$m$sep$d$sep$y' : '$m$sep$d',
+    ShareDateOrder.dmy => dateFormat.showYear ? '$d$sep$m$sep$y' : '$d$sep$m',
+    ShareDateOrder.ymd => dateFormat.showYear ? '$y$sep$m$sep$d' : '$m$sep$d',
+  };
 }
 
 Future<ui.Image?> _loadHolidaySticker(String assetPath) async {
@@ -243,6 +322,8 @@ Future<ui.Image> _composeShareCardImage(
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+  bool showHolidayStickers = true,
   int? maxDimension,
 }) async {
   final style = _styles[styleId];
@@ -261,17 +342,21 @@ Future<ui.Image> _composeShareCardImage(
     final location = photoLocations != null && i < photoLocations.length ? (photoLocations[i]?.trim() ?? '') : '';
     captions.add(
       _ShareCaption(
-        time: sharePolaroidTimeLabel(date, languageCode: languageCode),
+        time: sharePolaroidTimeLabel(date, languageCode: languageCode, dateFormat: dateFormat),
         location: location,
         fontFamily: captionFont.fontFamily,
       ),
     );
-    final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
-        ? photoSeeds[i]
-        : 'share-$i-${date?.toIso8601String() ?? ''}';
-    final stickerPath = shareHolidayStickerPath(date, seed: seed);
-    final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
-    stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
+    if (showHolidayStickers) {
+      final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
+          ? photoSeeds[i]
+          : 'share-$i-${date?.toIso8601String() ?? ''}';
+      final stickerPath = shareHolidayStickerPath(date, seed: seed);
+      final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
+      stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
+    } else {
+      stickers.add(null);
+    }
   }
   late final double cw;
   late final double ch;
@@ -344,6 +429,8 @@ Future<Uint8List> composeShareCard(
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+  bool showHolidayStickers = true,
   int? maxDimension,
 }) async {
   final out = await _composeShareCardImage(
@@ -355,6 +442,8 @@ Future<Uint8List> composeShareCard(
     photoSeeds: photoSeeds,
     languageCode: languageCode,
     captionFont: captionFont,
+    dateFormat: dateFormat,
+    showHolidayStickers: showHolidayStickers,
     maxDimension: maxDimension,
   );
   final raw = await out.toByteData(format: ui.ImageByteFormat.rawRgba);
@@ -386,6 +475,8 @@ Future<Uint8List> _composeShareCardPng(
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+  bool showHolidayStickers = true,
   required int maxDimension,
 }) async {
   final out = await _composeShareCardImage(
@@ -397,6 +488,8 @@ Future<Uint8List> _composeShareCardPng(
     photoSeeds: photoSeeds,
     languageCode: languageCode,
     captionFont: captionFont,
+    dateFormat: dateFormat,
+    showHolidayStickers: showHolidayStickers,
     maxDimension: maxDimension,
   );
   final png = await out.toByteData(format: ui.ImageByteFormat.png);
@@ -416,6 +509,8 @@ Future<Uint8List> composeShareCardThumbnail(
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+  bool showHolidayStickers = true,
   int maxDimension = shareThumbnailMaxDimension,
 }) =>
     _composeShareCardPng(
@@ -427,6 +522,8 @@ Future<Uint8List> composeShareCardThumbnail(
       photoSeeds: photoSeeds,
       languageCode: languageCode,
       captionFont: captionFont,
+      dateFormat: dateFormat,
+      showHolidayStickers: showHolidayStickers,
       maxDimension: maxDimension,
     );
 
@@ -442,6 +539,8 @@ Future<Uint8List> composeShareCardPreview(
   List<String>? photoSeeds,
   String languageCode = 'zh',
   ShareCaptionFont captionFont = ShareCaptionFont.standard,
+  ShareDateFormat dateFormat = const ShareDateFormat(),
+  bool showHolidayStickers = true,
   int maxDimension = sharePreviewMaxDimension,
 }) =>
     _composeShareCardPng(
@@ -453,5 +552,7 @@ Future<Uint8List> composeShareCardPreview(
       photoSeeds: photoSeeds,
       languageCode: languageCode,
       captionFont: captionFont,
+      dateFormat: dateFormat,
+      showHolidayStickers: showHolidayStickers,
       maxDimension: maxDimension,
     );

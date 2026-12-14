@@ -299,6 +299,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareFontZhiMangXing => 'Zhi Mang Xing';
 
   @override
+  String get shareSettingsLanguage => 'Language';
+
+  @override
+  String get shareLanguageZh => '中文';
+
+  @override
+  String get shareLanguageEn => 'English';
+
+  @override
+  String get shareSettingsDateFormat => 'Date Format';
+
+  @override
+  String get shareDateSeparator => 'Separator';
+
+  @override
+  String get shareDateOrder => 'Order';
+
+  @override
+  String get shareDateOrderMdy => 'Month / Day / Year';
+
+  @override
+  String get shareDateOrderDmy => 'Day / Month / Year';
+
+  @override
+  String get shareDateOrderYmd => 'Year / Month / Day';
+
+  @override
+  String get shareDateShowYear => 'Show Year';
+
+  @override
+  String get shareShowCity => 'Show City';
+
+  @override
+  String get shareShowHolidayStickers => 'Show Holiday Stickers';
+
+  @override
   String get emptySystemAlbum =>
       'No photos in album.\nIf you just granted permission, tap \"Reload\" to try again.';
 

@@ -16,6 +16,7 @@ import '../models/media_asset.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
 import 'preview/horizontal_swipe_controller.dart';
+import 'share_settings_menu.dart';
 
 class ShareSheet extends StatefulWidget {
   final List<MediaAsset> items;
@@ -47,6 +48,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   final Set<String> _previewInFlight = {};
   int _style = 0;
   ShareCaptionFont _captionFont = ShareCaptionFont.standard;
+  String? _captionLanguage;
+  ShareDateFormat _dateFormat = const ShareDateFormat();
+  bool _showCity = true;
+  bool _showHolidayStickers = true;
+  int _stickerRoll = 0;
+  final math.Random _stickerRandom = math.Random();
   int _contentGen = 0;
   int _previewTicket = 0;
   String _note = '';
@@ -177,10 +184,13 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     return null;
   }
 
+  String get _effectiveCaptionLanguage =>
+      _captionLanguage ?? (Localizations.maybeLocaleOf(context)?.languageCode == 'en' ? 'en' : 'zh');
+
   Future<_ShareRenderPayload> _collectPayload({required bool useThumbnails}) async {
     final l10n = Localizations.of<AppLocalizations>(context, AppLocalizations);
     final watermark = l10n?.shareWatermark ?? 'LightTable';
-    final languageCode = Localizations.maybeLocaleOf(context)?.languageCode ?? 'zh';
+    final languageCode = _effectiveCaptionLanguage;
     final photos = <Uint8List>[];
     final photoDates = <DateTime?>[];
     final photoLocations = <String?>[];
@@ -197,9 +207,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       if (bytes != null && bytes.isNotEmpty) {
         photos.add(bytes);
         photoDates.add(asset.createdAt);
-        final city = asset.gps?.cityName;
+        final city = _showCity ? asset.gps?.cityName : null;
         photoLocations.add(city == null || city.isEmpty ? null : localizeCityName(city, languageCode));
-        photoSeeds.add('${asset.id}-share');
+        photoSeeds.add(_stickerRoll == 0 ? '${asset.id}-share' : '${asset.id}-share-$_stickerRoll');
       }
     }
     return _ShareRenderPayload(
@@ -210,6 +220,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       watermark: watermark,
       languageCode: languageCode,
       captionFont: _captionFont,
+      dateFormat: _dateFormat,
+      showHolidayStickers: _showHolidayStickers,
     );
   }
 
@@ -236,6 +248,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         photoSeeds: payload.seeds,
         languageCode: payload.languageCode,
         captionFont: payload.captionFont,
+        dateFormat: payload.dateFormat,
+        showHolidayStickers: payload.showHolidayStickers,
       );
       if (!mounted || gen != _contentGen) return;
       setState(() {
@@ -272,6 +286,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         photoSeeds: payload.seeds,
         languageCode: payload.languageCode,
         captionFont: payload.captionFont,
+        dateFormat: payload.dateFormat,
+        showHolidayStickers: payload.showHolidayStickers,
       );
       if (!mounted || gen != _contentGen) return null;
       setState(() => _previewCards[styleId] = (gen: gen, bytes: preview));
@@ -341,68 +357,49 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _invalidateAndRebuild();
   }
 
+  void _setCaptionLanguage(String languageCode) {
+    if (_effectiveCaptionLanguage == languageCode) return;
+    setState(() => _captionLanguage = languageCode);
+    _invalidateAndRebuild();
+  }
+
+  void _setDateFormat(ShareDateFormat format) {
+    if (_dateFormat == format) return;
+    setState(() => _dateFormat = format);
+    _invalidateAndRebuild();
+  }
+
+  void _setShowCity(bool value) {
+    if (_showCity == value) return;
+    setState(() => _showCity = value);
+    _invalidateAndRebuild();
+  }
+
+  void _setShowHolidayStickers(bool value) {
+    if (_showHolidayStickers == value) return;
+    setState(() {
+      _showHolidayStickers = value;
+      if (value) {
+        var next = _stickerRandom.nextInt(1 << 30) + 1;
+        if (next == _stickerRoll) next++;
+        _stickerRoll = next;
+      }
+    });
+    _invalidateAndRebuild();
+  }
+
   Widget _settingsMenu(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final menuStyle = MenuStyle(
-      backgroundColor: const WidgetStatePropertyAll(DeskColors.raised),
-      side: const WidgetStatePropertyAll(BorderSide(color: DeskColors.line)),
-      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
-    );
-    const itemStyle = ButtonStyle(
-      foregroundColor: WidgetStatePropertyAll(DeskColors.paper),
-      iconColor: WidgetStatePropertyAll(DeskColors.muted),
-    );
-    return MenuAnchor(
-      style: menuStyle,
-      menuChildren: [
-        SubmenuButton(
-          menuStyle: menuStyle,
-          style: itemStyle,
-          menuChildren: [
-            for (final font in ShareCaptionFont.values)
-              MenuItemButton(
-                style: itemStyle,
-                leadingIcon: Icon(
-                  Icons.check,
-                  size: 16,
-                  color: _captionFont == font ? DeskColors.amber : Colors.transparent,
-                ),
-                onPressed: () => _setCaptionFont(font),
-                child: Text(
-                  font.localizedLabel(l10n),
-                  style: TextStyle(
-                    color: _captionFont == font ? DeskColors.amber : DeskColors.paper,
-                    fontFamily: font.fontFamily,
-                    fontSize: font == ShareCaptionFont.standard ? 13 : 15,
-                  ),
-                ),
-              ),
-          ],
-          child: Text(
-            l10n.shareSettingsFont,
-            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
-          ),
-        ),
-      ],
-      builder: (context, controller, _) {
-        return TextButton(
-          onPressed: () {
-            if (controller.isOpen) {
-              controller.close();
-            } else {
-              controller.open();
-            }
-          },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l10n.shareSettings, style: const TextStyle(color: DeskColors.paper)),
-              const SizedBox(width: 2),
-              const Icon(Icons.arrow_drop_down, size: 18, color: DeskColors.muted),
-            ],
-          ),
-        );
-      },
+    return ShareSettingsMenu(
+      captionFont: _captionFont,
+      captionLanguage: _effectiveCaptionLanguage,
+      dateFormat: _dateFormat,
+      showCity: _showCity,
+      showHolidayStickers: _showHolidayStickers,
+      onCaptionFontChanged: _setCaptionFont,
+      onCaptionLanguageChanged: _setCaptionLanguage,
+      onDateFormatChanged: _setDateFormat,
+      onShowCityChanged: _setShowCity,
+      onShowHolidayStickersChanged: _setShowHolidayStickers,
     );
   }
 
@@ -436,6 +433,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
           photoSeeds: payload.seeds,
           languageCode: payload.languageCode,
           captionFont: payload.captionFont,
+          dateFormat: payload.dateFormat,
+          showHolidayStickers: payload.showHolidayStickers,
         );
         if (!mounted) return;
         if (gen == _contentGen) {
@@ -817,6 +816,8 @@ class _ShareRenderPayload {
   final String watermark;
   final String languageCode;
   final ShareCaptionFont captionFont;
+  final ShareDateFormat dateFormat;
+  final bool showHolidayStickers;
 
   const _ShareRenderPayload({
     required this.photos,
@@ -826,5 +827,7 @@ class _ShareRenderPayload {
     required this.watermark,
     required this.languageCode,
     required this.captionFont,
+    required this.dateFormat,
+    required this.showHolidayStickers,
   });
 }

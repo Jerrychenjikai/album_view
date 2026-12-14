@@ -277,6 +277,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareFontZhiMangXing => 'Zhi Mang Xing';
 
   @override
+  String get shareSettingsLanguage => '语言';
+
+  @override
+  String get shareLanguageZh => '中文';
+
+  @override
+  String get shareLanguageEn => 'English';
+
+  @override
+  String get shareSettingsDateFormat => '日期格式';
+
+  @override
+  String get shareDateSeparator => '分隔符';
+
+  @override
+  String get shareDateOrder => '顺序';
+
+  @override
+  String get shareDateOrderMdy => '月 / 日 / 年';
+
+  @override
+  String get shareDateOrderDmy => '日 / 月 / 年';
+
+  @override
+  String get shareDateOrderYmd => '年 / 月 / 日';
+
+  @override
+  String get shareDateShowYear => '显示年份';
+
+  @override
+  String get shareShowCity => '显示城市';
+
+  @override
+  String get shareShowHolidayStickers => '显示节日贴纸';
+
+  @override
   String get emptySystemAlbum => '相册里没有照片。\n如果刚允许了权限，点「读取」再试一次。';
 
   @override

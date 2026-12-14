@@ -596,6 +596,78 @@ abstract class AppLocalizations {
   /// **'Zhi Mang Xing'**
   String get shareFontZhiMangXing;
 
+  /// No description provided for @shareSettingsLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get shareSettingsLanguage;
+
+  /// No description provided for @shareLanguageZh.
+  ///
+  /// In en, this message translates to:
+  /// **'中文'**
+  String get shareLanguageZh;
+
+  /// No description provided for @shareLanguageEn.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get shareLanguageEn;
+
+  /// No description provided for @shareSettingsDateFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'Date Format'**
+  String get shareSettingsDateFormat;
+
+  /// No description provided for @shareDateSeparator.
+  ///
+  /// In en, this message translates to:
+  /// **'Separator'**
+  String get shareDateSeparator;
+
+  /// No description provided for @shareDateOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Order'**
+  String get shareDateOrder;
+
+  /// No description provided for @shareDateOrderMdy.
+  ///
+  /// In en, this message translates to:
+  /// **'Month / Day / Year'**
+  String get shareDateOrderMdy;
+
+  /// No description provided for @shareDateOrderDmy.
+  ///
+  /// In en, this message translates to:
+  /// **'Day / Month / Year'**
+  String get shareDateOrderDmy;
+
+  /// No description provided for @shareDateOrderYmd.
+  ///
+  /// In en, this message translates to:
+  /// **'Year / Month / Day'**
+  String get shareDateOrderYmd;
+
+  /// No description provided for @shareDateShowYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Year'**
+  String get shareDateShowYear;
+
+  /// No description provided for @shareShowCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Show City'**
+  String get shareShowCity;
+
+  /// No description provided for @shareShowHolidayStickers.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Holiday Stickers'**
+  String get shareShowHolidayStickers;
+
   /// No description provided for @emptySystemAlbum.
   ///
   /// In en, this message translates to:
