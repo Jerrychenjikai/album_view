@@ -13,12 +13,12 @@ import '../models/holiday.dart';
 import '../models/media_asset.dart';
 import '../theme/app_theme.dart';
 import '../timeline/time_resolution.dart';
-import 'preview/horizontal_swipe_controller.dart';
+import 'preview/image_preview_stage.dart';
 import 'preview/polaroid_card.dart';
 import 'preview/slice_bar.dart';
 import 'preview/video_scrubber_bar.dart';
 import 'preview/video_session.dart';
-import 'preview/zoom_gesture_controller.dart';
+import 'preview/preview_gesture_controller.dart';
 import 'preview/zoomed_media_view.dart';
 import 'video_playback.dart';
 
@@ -70,7 +70,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   bool _held = false;
   String? _zoomId;
   bool _panZoomActive = false;
-  Size _view = Size.zero;
   double _offset = 0;
   double? _snapStartOffset;
   Offset? _gridDownPos;
@@ -85,7 +84,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   String? _sliceId;
   late final AnimationController _spread;
   late final AnimationController _pop;
-  late final ZoomGestureController _zoom;
+  late final PreviewGestureController _zoom;
   late final VideoSession _video;
   int _photoTicket = 0;
   bool _closing = false;
@@ -99,16 +98,12 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
 
   bool get _isMacOS => defaultTargetPlatform == TargetPlatform.macOS;
 
-  bool get _isPC => !_isMobile && !_isMacOS;
-
   bool get _photoReady => _zoomId != null && _pop.value > 0.98 && !_pop.isAnimating;
 
   Map<String, Holiday> get _decorationsMap =>
       _decorations ??= HolidayRegistry.decoratedAssetsForBatch(widget.items);
 
   int get _zoomIndex => _zoomId == null ? -1 : widget.items.indexWhere((item) => item.id == _zoomId);
-
-  double get _pageStride => HorizontalSwipeController.pageStrideFor(_view.width);
 
   MediaAsset? get _zoomedAsset {
     final idx = _zoomIndex;
@@ -130,7 +125,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       ..addListener(_rebuild);
     _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 340))
       ..addListener(_rebuild);
-    _zoom = ZoomGestureController(vsync: this)..addListener(_rebuild);
+    _zoom = PreviewGestureController(vsync: this)..addListener(_rebuild);
     _video = VideoSession(
       resolveOriginal: widget.resolveOriginal,
       playbackFactory: widget.videoPlaybackFactory,
@@ -202,14 +197,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     }
     return box.globalToLocal(global);
   }
-
-  Offset _globalToLocal(Offset global) {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return global;
-    return box.globalToLocal(global);
-  }
-
-  List<Offset> _localPointerList() => _pointers.values.map(_globalToLocal).toList();
 
   List<PreviewSlice> get _slices => previewSlices(widget.items, widget.resolution);
 
@@ -396,14 +383,20 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     return local.dx >= 0 && local.dy >= 0 && local.dx <= box.size.width && local.dy <= box.size.height;
   }
 
-  bool _insidePhoto(Offset global) {
-    if (_zoomId == null) return false;
-    final local = _globalToLocal(global);
-    final rect = _photoRect();
-    final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
-    final scale = (1 + (_zoom.scale - 1) * t) * (1 + (_zoom.dismissScale - 1) * t);
-    final hit = Rect.fromCenter(center: rect.center, width: rect.width * scale, height: rect.height * scale);
-    return hit.contains(local);
+  void _onPreviewTap(Offset global, {required bool insideItem}) {
+    if (_isMobile) {
+      if (!insideItem) {
+        _leavePhoto();
+        return;
+      }
+      final asset = _zoomedAsset;
+      if (asset != null && asset.kind == MediaKind.video) {
+        _video.togglePlayPause(asset);
+      }
+      return;
+    }
+    // Desktop (macOS & PC): single click anywhere (except scrubber bar) exits preview.
+    _leavePhoto();
   }
 
   void _requestClose() {
@@ -440,7 +433,6 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
         final usableHeight = (constraints.maxHeight - topInset - bottomInset).clamp(1.0, 10000.0).toDouble();
         final cardH = ((usableHeight - 36 - gap * (rows - 1)) / rows).clamp(120.0, 440.0).toDouble();
         final cardW = cardH * 142 / 172;
-        _view = Size(constraints.maxWidth, constraints.maxHeight);
         final stride = cardW + 20;
         _stride = stride;
         final columnCount = (page.length / rows).ceil();
@@ -535,7 +527,37 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           },
                         ),
                       ),
-                    if (_zoomId != null) ..._zoomedLayers(),
+                    if (_zoomId != null && _zoomIndex >= 0)
+                      Positioned.fill(
+                        child: ImagePreviewStage(
+                          controller: _zoom,
+                          itemCount: widget.items.length,
+                          currentIndex: _zoomIndex,
+                          onStep: _stepPhoto,
+                          itemSizeBuilder: _fitPhotoAt,
+                          neighborKeyBuilder: (index) => ValueKey('neighbor-pos-${widget.items[index].id}'),
+                          transitionProgress: Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0)),
+                          originRect: _cardOriginRect(),
+                          enabled: _photoReady,
+                          enableSinglePointerPan: _isMobile,
+                          enableHorizontalSwipe: _isMobile,
+                          enableDismissSwipe: _isMobile,
+                          enableRightDragPan: !_isMobile,
+                          enableTrackpadHorizontalSwipe: !_isMobile,
+                          enableTrackpadDismiss: !_isMobile,
+                          enableDoubleTapZoom: _zoomedAsset?.kind != MediaKind.video,
+                          shouldIgnorePointer: _inScrubber,
+                          onDismiss: _leavePhoto,
+                          onTap: _onPreviewTap,
+                          itemBuilder: (context, index, {required isCurrent}) {
+                            final asset = widget.items[index];
+                            if (!isCurrent) return PreviewNeighborView(asset: asset);
+                            return asset.kind == MediaKind.video
+                                ? OriginalVideoView(asset: asset, playback: _video.playbackFor(asset.id))
+                                : OriginalPhotoView(asset: asset, path: _originFor == asset.id ? _originPath : null);
+                          },
+                        ),
+                      ),
                     if (_zoomId != null && _zoomedAsset?.kind == MediaKind.video)
                       Positioned(
                         left: 16 + safe.left,
@@ -592,63 +614,20 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     );
   }
 
-  Size _fitPhoto(Size view) {
-    final asset = _zoomedAsset;
-    final videoRatio = asset?.kind == MediaKind.video ? _video.initializedAspectRatio : 0.0;
+  Size _fitPhotoAt(Size view, int index) {
+    final asset = widget.items[index];
+    final isCurrent = asset.id == _zoomId;
+    final videoRatio = isCurrent && asset.kind == MediaKind.video ? _video.initializedAspectRatio : 0.0;
     return fitPreviewPhoto(view, asset: asset, videoRatio: videoRatio);
   }
 
-  List<Widget> _zoomedLayers() {
-    final idx = _zoomIndex;
-    if (idx < 0) return const [];
-    final asset = widget.items[idx];
-    final prev = idx > 0 ? widget.items[idx - 1] : null;
-    final next = idx + 1 < widget.items.length ? widget.items[idx + 1] : null;
-    return [
-      if (prev != null)
-        buildPreviewNeighborLayer(asset: prev, side: -1, view: _view, pageStride: _pageStride, swipeDx: _zoom.swipeDx),
-      if (next != null)
-        buildPreviewNeighborLayer(asset: next, side: 1, view: _view, pageStride: _pageStride, swipeDx: _zoom.swipeDx),
-      _zoomed(asset),
-    ];
-  }
-
-  Widget _zoomed(MediaAsset asset) {
-    final rect = _photoRect();
-    final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
-    final visualScale = (1 + (_zoom.scale - 1) * t) * (1 + (_zoom.dismissScale - 1) * t);
-    return Positioned(
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-      child: IgnorePointer(
-        child: Transform.scale(
-          scale: visualScale,
-          child: asset.kind == MediaKind.video
-              ? OriginalVideoView(asset: asset, playback: _video.playbackFor(asset.id))
-              : OriginalPhotoView(asset: asset, path: _originFor == asset.id ? _originPath : null),
-        ),
-      ),
-    );
-  }
-
-  Rect _photoRect() {
-    final t = Curves.easeOutCubic.transform(_pop.value.clamp(0.0, 1.0));
-    final view = _view == Size.zero ? const Size(1, 1) : _view;
-    final fitted = _fitPhoto(view);
-    final dest = Rect.fromCenter(
-      center: Offset(view.width / 2, view.height / 2) + (_zoom.pan + Offset(_zoom.swipeDx, _zoom.dismissDy)) * t,
-      width: fitted.width,
-      height: fitted.height,
-    );
+  Rect? _cardOriginRect() {
     final id = _zoomId;
     final render = id == null ? null : _keys[id]?.currentContext?.findRenderObject() as RenderBox?;
     final overlay = context.findRenderObject() as RenderBox?;
-    if (render == null || !render.hasSize || overlay == null || !overlay.hasSize) return dest;
+    if (render == null || !render.hasSize || overlay == null || !overlay.hasSize) return null;
     final origin = overlay.globalToLocal(render.localToGlobal(Offset.zero));
-    final card = origin & render.size;
-    return Rect.lerp(card, dest, t)!;
+    return origin & render.size;
   }
 
   String? _hitCard(Offset global) {
@@ -664,13 +643,9 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   void _down(PointerDownEvent event) {
+    if (_zoomId != null) return;
     final secondary = (event.buttons & kSecondaryMouseButton) != 0;
     if (secondary) {
-      if (_zoomId != null) {
-        if (_inScrubber(event.position)) return;
-        if (_isPC && _photoReady) _zoom.startRightPan(event.pointer, event.position);
-        return;
-      }
       if (_spread.value < 0.98 || _inBar(event.position)) return;
       final id = _hitCard(event.position);
       if (id == null) return;
@@ -678,23 +653,19 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       _toggleFlip(id);
       return;
     }
-    if (_inBar(event.position) && _zoomId == null) return;
-    if (_zoomId != null && _inScrubber(event.position)) return;
+    if (_inBar(event.position)) return;
     _pointers[event.pointer] = event.position;
     if (_pointers.length == 1) {
       _dragged = false;
       _held = false;
       _travel = 0;
-      _zoom.onSinglePrimaryDown(event);
       _cancelHold();
       _cancelSnap();
-      if (_zoomId == null) {
-        _snapStartOffset = _offset;
-        _gridDownPos = event.position;
-        _gridAxis = 0;
-        _gridDismissDy = 0;
-      }
-      if (_zoomId == null && _spread.value >= 0.98) {
+      _snapStartOffset = _offset;
+      _gridDownPos = event.position;
+      _gridAxis = 0;
+      _gridDismissDy = 0;
+      if (_spread.value >= 0.98) {
         final id = _hitCard(event.position);
         if (id != null) {
           _holdId = id;
@@ -708,57 +679,17 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     }
     if (_pointers.length >= 2) {
       _cancelHold();
-      _zoom.onMultiTouchDown(photoReady: _photoReady, localPoints: _localPointerList());
     }
   }
 
   void _move(PointerMoveEvent event) {
-    if (_zoom.updateRightPan(
-      event: event,
-      photoReady: _zoomId != null && _photoReady,
-      viewSize: _view,
-      fittedSize: _fitPhoto(_view),
-    )) {
-      return;
-    }
+    if (_zoomId != null) return;
     final previous = _pointers[event.pointer];
     if (previous == null) return;
     _pointers[event.pointer] = event.position;
     final delta = event.position - previous;
     _travel += delta.distance;
     if (_travel >= 8) _cancelHold();
-    if (_pointers.length >= 2 && _photoReady) {
-      if (_zoom.updatePinch(
-        localPoints: _localPointerList(),
-        viewSize: _view,
-        fittedSize: _fitPhoto(_view),
-      )) {
-        _dragged = true;
-        return;
-      }
-    }
-    if (_zoomId != null) {
-      if (!_photoReady) {
-        if (_travel >= 8) _dragged = true;
-        return;
-      }
-      if (_isMobile) {
-        if (_pointers.length != 1) return;
-        final idx = _zoomIndex;
-        if (_zoom.updateSingleSwipe(
-          event,
-          canSwipeLeft: idx >= 0 && idx + 1 < widget.items.length,
-          canSwipeRight: idx > 0,
-        )) {
-          _dragged = true;
-        } else if (_travel >= 8) {
-          _dragged = true;
-        }
-        return;
-      }
-      if (_travel >= 8) _dragged = true;
-      return;
-    }
     if (!_dragged && _travel < 8) return;
     _dragged = true;
     if (_isMobile && _pointers.length == 1 && _gridDownPos != null) {
@@ -777,14 +708,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   void _up(PointerEvent event) {
-    if (_zoom.endRightPan(event.pointer)) return;
     if (!_pointers.containsKey(event.pointer)) return;
     final wasDrag = _dragged || _travel >= 8;
     final held = _held;
-    final wasDismissing = _zoom.dismissing;
-    final wasSwipingHorizontal = _zoom.swipingHorizontal;
     _pointers.remove(event.pointer);
-    _zoom.onPointersChanged(photoReady: _photoReady, remainingLocalPoints: _localPointerList());
     _cancelHold();
     if (_zoomId == null && _pointers.isEmpty) {
       final wasGridDismiss = _gridAxis == 2;
@@ -801,56 +728,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
         _snapOffset();
       }
     }
-    if (_spread.value < 0.98) return;
-    if (_zoomId != null) {
-      if (_pointers.isNotEmpty) return;
-      final reduce = MediaQuery.disableAnimationsOf(context);
-      if (!_photoReady) {
-        _zoom.finishDismissAttempt(disableAnimations: reduce);
-        _zoom.finishHorizontalSwipe(disableAnimations: reduce);
-        return;
-      }
-      if (_isMobile) {
-        if (wasDismissing) {
-          if (_zoom.shouldCommitDismiss(event)) {
-            _leavePhoto();
-          } else {
-            _zoom.finishDismissAttempt(disableAnimations: reduce);
-          }
-          return;
-        }
-        if (wasSwipingHorizontal) {
-          final idx = _zoomIndex;
-          _zoom.horizontalSwipe.finishDrag(
-            event,
-            canStepPrev: idx > 0,
-            canStepNext: idx >= 0 && idx + 1 < widget.items.length,
-            pageStride: _pageStride,
-            disableAnimations: reduce,
-            onCommitStep: (step) {
-              if (mounted) _stepPhoto(step);
-            },
-          );
-          return;
-        }
-        if (!wasDrag && !held && event is PointerUpEvent) {
-          if (!_insidePhoto(event.position)) {
-            _leavePhoto();
-            return;
-          }
-          final asset = _zoomedAsset;
-          if (asset != null && asset.kind == MediaKind.video) {
-            _video.togglePlayPause(asset);
-          }
-        }
-        return;
-      }
-      // Desktop (macOS & PC): single click anywhere (except scrubber bar) exits preview.
-      if (!wasDrag && !held && event is PointerUpEvent) {
-        _leavePhoto();
-      }
-      return;
-    }
+    if (_spread.value < 0.98 || _zoomId != null) return;
     if (wasDrag || held || _pointers.isNotEmpty) return;
     if (_inBar(event.position)) return;
     final located = _locateOwner(event.position);
@@ -886,19 +764,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   void _signal(PointerSignalEvent event) {
+    if (_zoomId != null) return;
     if (event is! PointerScrollEvent) return;
     if (_spread.value < 0.98) return;
-    if (_inBar(event.position) && _zoomId == null) return;
-    if (_zoomId != null) {
-      if (!_photoReady || _inScrubber(event.position)) return;
-      _zoom.onScrollZoom(
-        scrollDeltaDy: event.scrollDelta.dy,
-        localFocal: _globalToLocal(event.position),
-        viewSize: _view,
-        fittedSize: _fitPhoto(_view),
-      );
-      return;
-    }
+    if (_inBar(event.position)) return;
     final delta = event.scrollDelta.dx.abs() >= event.scrollDelta.dy.abs()
         ? event.scrollDelta.dx
         : event.scrollDelta.dy;
@@ -911,31 +780,29 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   }
 
   void _panZoomStart(PointerPanZoomStartEvent event) {
-    if (_spread.value < 0.98 ||
-        (_inBar(event.position) && _zoomId == null) ||
-        (_zoomId != null && _inScrubber(event.position))) {
+    if (_zoomId != null || _spread.value < 0.98 || _inBar(event.position)) {
       _panZoomActive = false;
       return;
     }
     _panZoomActive = true;
-    _zoom.onTrackpadStart();
     _cancelHold();
     _cancelSnap();
-    if (_zoomId == null) _snapStartOffset = _offset;
+    _snapStartOffset = _offset;
+    _gridAxis = 0;
+    _gridDismissDy = 0;
   }
 
   void _panZoomUpdate(PointerPanZoomUpdateEvent event) {
-    if (!_panZoomActive || _spread.value < 0.98) return;
-    if (_zoomId != null) {
-      if (!_photoReady) return;
-      _zoom.onTrackpadUpdate(
-        eventScale: event.scale,
-        panDelta: event.panDelta,
-        localFocal: _globalToLocal(event.position),
-        viewSize: _view,
-        fittedSize: _fitPhoto(_view),
-      );
-      return;
+    if (!_panZoomActive || _zoomId != null || _spread.value < 0.98) return;
+    if (_isMacOS) {
+      final total = event.pan;
+      if (_gridAxis == 0 && (total.dx.abs() >= 8 || total.dy.abs() >= 8)) {
+        _gridAxis = (total.dy >= 8 && total.dy >= total.dx.abs() * 0.6) ? 2 : 1;
+      }
+      if (_gridAxis == 2) {
+        setState(() => _gridDismissDy = math.max(0.0, total.dy));
+        return;
+      }
     }
     if (event.panDelta.dx == 0) return;
     setState(() {
@@ -946,8 +813,20 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   void _panZoomEnd(PointerPanZoomEndEvent event) {
     if (!_panZoomActive) return;
     _panZoomActive = false;
-    _zoom.onTrackpadEnd();
-    if (_zoomId == null) _snapOffset();
+    if (_zoomId == null) {
+      final wasGridDismiss = _gridAxis == 2;
+      final dismissDy = _gridDismissDy;
+      _gridAxis = 0;
+      if (wasGridDismiss) {
+        if (dismissDy >= 64) {
+          _requestClose();
+        } else if (_gridDismissDy != 0) {
+          setState(() => _gridDismissDy = 0);
+        }
+        return;
+      }
+      _snapOffset();
+    }
   }
 
   void _cancelSnap() {

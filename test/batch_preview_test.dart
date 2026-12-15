@@ -2,6 +2,7 @@ import 'package:album_viewer/l10n/app_localizations.dart';
 import 'package:album_viewer/models/media_asset.dart';
 import 'package:album_viewer/timeline/time_resolution.dart';
 import 'package:album_viewer/ui/batch_preview.dart';
+import 'package:album_viewer/ui/preview/image_preview_stage.dart';
 import 'package:album_viewer/ui/preview/video_scrubber_bar.dart';
 import 'package:album_viewer/ui/preview/zoomed_media_view.dart';
 import 'package:album_viewer/ui/video_playback.dart';
@@ -373,16 +374,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Single-finger short swipe down (< 80px) springs back and stays open.
-      final shortSwipe = await tester.startGesture(const Offset(400, 250), pointer: 3, kind: PointerDeviceKind.touch);
+      // While zoomed in (height exceeds viewport), single-finger drag down pans to the top edge without exiting.
+      final panDown = await tester.startGesture(const Offset(400, 150), pointer: 3, kind: PointerDeviceKind.touch);
+      await panDown.moveBy(const Offset(0, 260));
+      await tester.pump();
+      await panDown.up();
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsOneWidget);
+      expect(zoomedCenter(tester).dy, greaterThan(pannedCenter.dy + 100));
+
+      // Now already at the top edge (cannot pan down further): short swipe down springs back,
+      // and long swipe down (>= 80px) exits even while zoomed in!
+      final shortSwipe = await tester.startGesture(const Offset(400, 250), pointer: 4, kind: PointerDeviceKind.touch);
       await shortSwipe.moveBy(const Offset(0, 40));
       await tester.pump();
       await shortSwipe.up();
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Single-finger swipe down (>= 80px) exits.
-      final dismissSwipe = await tester.startGesture(const Offset(400, 200), pointer: 4, kind: PointerDeviceKind.touch);
+      final dismissSwipe = await tester.startGesture(const Offset(400, 200), pointer: 5, kind: PointerDeviceKind.touch);
       await dismissSwipe.moveBy(const Offset(0, 120));
       await tester.pump();
       await dismissSwipe.up();
@@ -519,8 +529,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsOneWidget);
 
-      // Single click inside photo exits on macOS.
+      // Single click inside photo exits on macOS (after double-click window).
       await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
 
@@ -585,8 +596,9 @@ void main() {
       expect(zoomedCenter(tester), equals(pannedCenter));
       expect(zoomedTransform(), findsOneWidget);
 
-      // Left-click inside the photo exits on PC.
+      // Left-click inside the photo exits on PC (after double-click window).
       await tester.tapAt(center);
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       await tester.pumpAndSettle();
       expect(zoomedTransform(), findsNothing);
 
@@ -792,6 +804,301 @@ void main() {
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsNothing);
       expect(players.single.disposed, isTrue);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('mobile photo preview: double-tap zooms to 2x at focal point and resets to 1x', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      await openFirstPhoto(tester);
+      final initialCenter = zoomedCenter(tester);
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+
+      // Double-tap off-center zooms to 2x anchored at the tapped point.
+      const tapPos = Offset(480, 260);
+      await tester.tapAt(tapPos);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(tapPos);
+      await tester.pumpAndSettle();
+
+      expect(zoomedTransform(), findsOneWidget);
+      expect(zoomedScale(tester), closeTo(2.0, 0.01));
+      final zoomedPos = zoomedCenter(tester);
+      expect(zoomedPos.dx, closeTo(initialCenter.dx - 80, 2.0));
+      expect(zoomedPos.dy, closeTo(initialCenter.dy + 40, 2.0));
+
+      // Double-tap again resets zoom and pan back to 1x / center.
+      await tester.tapAt(tapPos);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(tapPos);
+      await tester.pumpAndSettle();
+
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx, 1.0));
+      expect(zoomedCenter(tester).dy, closeTo(initialCenter.dy, 1.0));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop photo preview: left double-click toggles 2x zoom and reset without exiting', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      await openFirstPhoto(tester);
+      final initialCenter = zoomedCenter(tester);
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+
+      // Right-button double-click does NOT zoom.
+      const clickPos = Offset(440, 300);
+      await tester.tapAt(clickPos, buttons: kSecondaryMouseButton);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(clickPos, buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+
+      // Left-button double-click zooms to 2x without exiting.
+      await tester.tapAt(clickPos, buttons: kPrimaryMouseButton);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(clickPos, buttons: kPrimaryMouseButton);
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
+      await tester.pumpAndSettle();
+
+      expect(zoomedTransform(), findsOneWidget);
+      expect(zoomedScale(tester), closeTo(2.0, 0.01));
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx - 40, 2.0));
+
+      // Left-button double-click again resets to 1x and center.
+      await tester.tapAt(clickPos, buttons: kPrimaryMouseButton);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(clickPos, buttons: kPrimaryMouseButton);
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
+      await tester.pumpAndSettle();
+
+      expect(zoomedTransform(), findsOneWidget);
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx, 1.0));
+      expect(zoomedCenter(tester).dy, closeTo(initialCenter.dy, 1.0));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('mobile photo preview: per-axis pan bounds, edge damping, and edge-to-swipe handoff', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    try {
+      // Wide 2.5:1 photos: at 1.3x scale, width exceeds 800px (736*1.3=956.8, maxX=78.4)
+      // while height stays within 600px (294.4*1.3=382.7, maxY=0).
+      final wideAssets = List.generate(
+        3,
+        (i) => MediaAsset(
+          id: 'wide-$i',
+          filePath: '/photos/wide-$i.jpg',
+          fileName: 'wide-$i.jpg',
+          kind: MediaKind.image,
+          createdAt: DateTime(2024, 6, 2, 10, i),
+          albumName: 'roll',
+          width: 2500,
+          height: 1000,
+        ),
+      );
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: wideAssets,
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'wide-0');
+      final initialCenter = zoomedCenter(tester);
+
+      // Pinch to 1.3x: only X exceeds viewport, Y does not.
+      final f1 = await tester.startGesture(const Offset(350, 300), pointer: 90, kind: PointerDeviceKind.touch);
+      final f2 = await tester.startGesture(const Offset(450, 300), pointer: 91, kind: PointerDeviceKind.touch);
+      await tester.pump();
+      await f1.moveTo(const Offset(335, 300));
+      await f2.moveTo(const Offset(465, 300));
+      await tester.pump();
+      await f1.up();
+      await f2.up();
+      await tester.pump();
+      expect(zoomedScale(tester), closeTo(1.3, 0.02));
+
+      // Diagonal single-finger pan: X pans freely, Y stays locked at initialCenter.dy (maxY == 0).
+      final pan1 = await tester.startGesture(const Offset(400, 300), pointer: 92, kind: PointerDeviceKind.touch);
+      await pan1.moveBy(const Offset(-50, 40));
+      await tester.pump();
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx - 50, 2.0));
+      expect(zoomedCenter(tester).dy, closeTo(initialCenter.dy, 0.5));
+
+      // Continuing past the leftmost allowed edge (-78.4) in the same pan gesture
+      // applies rubber-band damping and stays on wide-0, then springs back to -78.4 on release.
+      await pan1.moveBy(const Offset(-150, 0));
+      await tester.pump();
+      expect(zoomedPhotoId(tester), 'wide-0');
+      // Damped overshoot is strictly less than raw -200.
+      expect(zoomedCenter(tester).dx, greaterThan(initialCenter.dx - 160));
+      expect(zoomedCenter(tester).dx, lessThan(initialCenter.dx - 78.4));
+      await pan1.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'wide-0');
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx - 78.4, 1.5));
+
+      // Now that the image is ALREADY at the leftmost allowed edge, pulling left again
+      // hands off to horizontal page swipe and switches to wide-1!
+      final edgeSwipe = await tester.startGesture(const Offset(500, 300), pointer: 93, kind: PointerDeviceKind.touch);
+      await edgeSwipe.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      await edgeSwipe.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'wide-1');
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('macOS: trackpad two-finger swipe switches photos, swipe down exits, and right-drag pans', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      await openFirstPhoto(tester);
+      expect(zoomedPhotoId(tester), 'asset-0');
+      const center = Offset(400, 300);
+
+      // Trackpad two-finger swipe left -> next photo (asset-1).
+      final tpLeft = await tester.startGesture(center, pointer: 101, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 101,
+          position: center,
+          pan: Offset(-100, 0),
+          panDelta: Offset(-100, 0),
+        ),
+      );
+      await tester.pump();
+      await tpLeft.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-1');
+
+      // Trackpad two-finger swipe right -> previous photo (asset-0).
+      final tpRight = await tester.startGesture(center, pointer: 102, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 102,
+          position: center,
+          pan: Offset(100, 0),
+          panDelta: Offset(100, 0),
+        ),
+      );
+      await tester.pump();
+      await tpRight.up();
+      await tester.pumpAndSettle();
+      expect(zoomedPhotoId(tester), 'asset-0');
+
+      // External mouse on macOS: wheel zoom + right-button drag pan works on macOS too.
+      final initialCenter = zoomedCenter(tester);
+      tester.binding.handlePointerEvent(
+        const PointerScrollEvent(position: center, scrollDelta: Offset(0, -300)),
+      );
+      await tester.pump();
+      expect(zoomedScale(tester), greaterThan(1.4));
+
+      final rightDrag = await tester.startGesture(
+        center,
+        pointer: 103,
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await rightDrag.moveBy(const Offset(50, -30));
+      await tester.pump();
+      await rightDrag.up();
+      await tester.pumpAndSettle();
+      expect(zoomedCenter(tester).dx, closeTo(initialCenter.dx + 50, 2.0));
+      expect(zoomedCenter(tester).dy, closeTo(initialCenter.dy - 30, 2.0));
+
+      // Reset zoom with left double-click, then verify trackpad two-finger swipe down exits.
+      await tester.tapAt(center, buttons: kPrimaryMouseButton);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(center, buttons: kPrimaryMouseButton);
+      await tester.pumpAndSettle();
+      expect(zoomedScale(tester), closeTo(1.0, 0.01));
+
+      final tpDown = await tester.startGesture(center, pointer: 104, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 104,
+          position: center,
+          pan: Offset(0, 110),
+          panDelta: Offset(0, 110),
+        ),
+      );
+      await tester.pump();
+      await tpDown.up();
+      await tester.pumpAndSettle();
+      expect(zoomedTransform(), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('macOS batch preview grid: trackpad two-finger swipe down closes batch preview', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    var closed = false;
+    try {
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: _assets(6),
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () => closed = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      const center = Offset(400, 300);
+      // Short two-finger swipe down (< 64px) does not close.
+      final shortDown = await tester.startGesture(center, pointer: 110, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 110,
+          position: center,
+          pan: Offset(0, 35),
+          panDelta: Offset(0, 35),
+        ),
+      );
+      await tester.pump();
+      await shortDown.up();
+      await tester.pumpAndSettle();
+      expect(closed, isFalse);
+
+      // Two-finger swipe down (>= 64px) closes batch preview.
+      final dismissDown = await tester.startGesture(center, pointer: 111, kind: PointerDeviceKind.trackpad);
+      await tester.pump();
+      tester.binding.handlePointerEvent(
+        const PointerPanZoomUpdateEvent(
+          pointer: 111,
+          position: center,
+          pan: Offset(0, 90),
+          panDelta: Offset(0, 90),
+        ),
+      );
+      await tester.pump();
+      await dismissDown.up();
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

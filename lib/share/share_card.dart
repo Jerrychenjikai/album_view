@@ -30,6 +30,10 @@ class ShareStyle {
 
   const ShareStyle(this.id, this.label);
 
+  bool get isPortrait => id == 'film' || id == 'polaroid';
+
+  double get aspectRatio => isPortrait ? 2 / 3 : 3 / 2;
+
   String localizedLabel(AppLocalizations l10n) {
     return switch (id) {
       'desk' => l10n.shareStyleDesk,

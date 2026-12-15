@@ -1,23 +1,19 @@
 import 'package:flutter/material.dart';
 
 import 'l10n/app_localizations.dart';
-import 'loaders/ios_image_loader.dart';
+import 'loaders/image_loader.dart';
+import 'loaders/platform_image_loader.dart';
 import 'state/album_controller.dart';
 import 'theme/app_theme.dart';
 import 'ui/album_home_page.dart';
 
-// 换平台时只替换上一行 import，类名保持 PlatformImageLoader：
-// import 'loaders/windows_image_loader.dart';
-// import 'loaders/ios_image_loader.dart';
-// import 'loaders/android_image_loader.dart';
-
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(LighttableApp(loader: const PlatformImageLoader()));
+  runApp(LighttableApp(loader: createPlatformImageLoader()));
 }
 
 class LighttableApp extends StatefulWidget {
-  final PlatformImageLoader loader;
+  final ImageLoader loader;
 
   const LighttableApp({super.key, required this.loader});
 

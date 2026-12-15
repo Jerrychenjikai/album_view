@@ -15,7 +15,9 @@ import '../l10n/app_localizations.dart';
 import '../models/media_asset.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
-import 'preview/horizontal_swipe_controller.dart';
+import 'preview/image_preview_stage.dart';
+import 'preview/preview_gesture_controller.dart';
+import 'preview/seamless_preview_image.dart';
 import 'share_settings_menu.dart';
 
 class ShareSheet extends StatefulWidget {
@@ -41,6 +43,7 @@ class ShareSheet extends StatefulWidget {
 class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   final List<String> _picked = [];
   final GlobalKey _exportKey = GlobalKey();
+  final GlobalKey _stageKey = GlobalKey();
   final Map<String, ({int gen, Uint8List bytes})> _thumbCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _previewCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _exportCards = {};
@@ -65,7 +68,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _closing = false;
   final Set<String> _thumbAsked = {};
   late final AnimationController _spread;
-  late final HorizontalSwipeController _swipe;
+  late final PreviewGestureController _preview;
 
   List<MediaAsset> get _images => widget.items.where((item) => item.kind == MediaKind.image).toList();
 
@@ -76,7 +79,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       ..addListener(() {
         if (mounted) setState(() {});
       });
-    _swipe = HorizontalSwipeController(vsync: this);
+    _preview = PreviewGestureController(vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (MediaQuery.disableAnimationsOf(context)) {
@@ -93,12 +96,14 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     _spread.dispose();
-    _swipe.dispose();
+    _preview.dispose();
     super.dispose();
   }
 
   bool get _isMobile =>
       defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _isMacOS => defaultTargetPlatform == TargetPlatform.macOS;
 
   bool _handleKeyEvent(KeyEvent event) {
     if (_isMobile) return false;
@@ -108,12 +113,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     }
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
-        _swipe.cancel();
+        _preview.cancelHorizontalSwipe();
         _stepStyle(-1);
         return true;
       }
       if (event.logicalKey == LogicalKeyboardKey.arrowRight) {
-        _swipe.cancel();
+        _preview.cancelHorizontalSwipe();
         _stepStyle(1);
         return true;
       }
@@ -347,6 +352,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   void _stepStyle(int step) {
     final next = (_style + step).clamp(0, shareStyles.length - 1);
     if (next == _style) return;
+    _preview.resetAll();
     setState(() => _style = next);
     _ensureStyleCards();
   }
@@ -405,7 +411,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
 
   Future<void> _requestClose() async {
     if (_closing) return;
-    _closing = true;
+    _preview.clearActiveGestures();
+    setState(() => _closing = true);
     final reduce = MediaQuery.disableAnimationsOf(context);
     if (!reduce && _spread.value > 0.02) {
       await _spread.animateBack(0, duration: const Duration(milliseconds: 420), curve: Curves.easeIn);
@@ -472,12 +479,27 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     return box.globalToLocal(global);
   }
 
+  Rect? _stageOriginRect(Size sheetSize) {
+    if (!_closing) return null;
+    final origin = _localOrigin(sheetSize);
+    final sheetBox = context.findRenderObject() as RenderBox?;
+    final stageBox = _stageKey.currentContext?.findRenderObject() as RenderBox?;
+    final Offset stageOrigin;
+    if (sheetBox != null && sheetBox.hasSize && stageBox != null && stageBox.hasSize) {
+      stageOrigin = stageBox.globalToLocal(sheetBox.localToGlobal(origin));
+    } else {
+      stageOrigin = origin;
+    }
+    return Rect.fromCenter(center: stageOrigin, width: 24, height: 24);
+  }
+
   @override
   Widget build(BuildContext context) {
     final style = shareStyles[_style];
     final images = _images;
     final t = _spread.value.clamp(0.0, 1.0);
     final chrome = ((t - 0.08) / 0.45).clamp(0.0, 1.0);
+    final previewOpacity = _closing ? t : chrome;
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
@@ -497,8 +519,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {},
-                  child: Opacity(
-                    opacity: t,
+                  child: ListenableBuilder(
+                    listenable: _preview,
+                    builder: (context, child) => Opacity(
+                      opacity: (t * _preview.dismissFade).clamp(0.0, 1.0).toDouble(),
+                      child: child,
+                    ),
                     child: BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                       child: const ColoredBox(color: Color(0x8C1A1612)),
@@ -508,57 +534,77 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
               ),
               Positioned.fill(
                 child: IgnorePointer(
-                  ignoring: chrome < 0.4,
-                  child: Opacity(
-                    opacity: chrome,
-                    child: SafeArea(
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              TextButton(
-                                onPressed: _requestClose,
-                                child: Text(AppLocalizations.of(context).back, style: const TextStyle(color: DeskColors.paper)),
-                              ),
-                              Expanded(
-                                child: Text(
-                                  '${style.localizedLabel(AppLocalizations.of(context))} · ${_style + 1}/${shareStyles.length}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(color: DeskColors.muted, fontSize: 13),
+                  ignoring: _closing || chrome < 0.4,
+                  child: SafeArea(
+                    left: false,
+                    right: false,
+                    child: Column(
+                      children: [
+                        Opacity(
+                          opacity: chrome,
+                          child: Padding(
+                            padding: EdgeInsets.only(left: padding.left, right: padding.right),
+                            child: Row(
+                              children: [
+                                TextButton(
+                                  onPressed: _requestClose,
+                                  child: Text(AppLocalizations.of(context).back, style: const TextStyle(color: DeskColors.paper)),
                                 ),
-                              ),
-                              _settingsMenu(context),
-                              TextButton(
-                                key: _exportKey,
-                                onPressed: _export,
-                                child: Text(_exporting ? '…' : AppLocalizations.of(context).export, style: const TextStyle(color: DeskColors.amber)),
-                              ),
-                            ],
-                          ),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 20),
-                              child: HorizontalSwipeDeck(
-                                controller: _swipe,
-                                itemCount: shareStyles.length,
-                                currentIndex: _style,
-                                onStep: _stepStyle,
-                                itemBuilder: (context, index, {required isCurrent}) =>
-                                    _previewCard(index, isCurrent: isCurrent),
-                              ),
+                                Expanded(
+                                  child: Text(
+                                    '${style.localizedLabel(AppLocalizations.of(context))} · ${_style + 1}/${shareStyles.length}',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(color: DeskColors.muted, fontSize: 13),
+                                  ),
+                                ),
+                                _settingsMenu(context),
+                                TextButton(
+                                  key: _exportKey,
+                                  onPressed: _export,
+                                  child: Text(_exporting ? '…' : AppLocalizations.of(context).export, style: const TextStyle(color: DeskColors.amber)),
+                                ),
+                              ],
                             ),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        ),
+                        Expanded(
+                          child: Opacity(
+                            opacity: previewOpacity,
+                            child: ImagePreviewStage(
+                              key: _stageKey,
+                              controller: _preview,
+                              itemCount: shareStyles.length,
+                              currentIndex: _style,
+                              onStep: _stepStyle,
+                              itemSizeBuilder: (viewport, index) =>
+                                  fitPreviewAspect(viewport, shareStyles[index].aspectRatio),
+                              transitionProgress: _closing ? t : 1.0,
+                              originRect: _stageOriginRect(size),
+                              enabled: !_closing,
+                              enableHorizontalSwipe: true,
+                              enableDismissSwipe: _isMobile,
+                              enableTrackpadDismiss: _isMacOS,
+                              enableRightDragPan: !_isMobile,
+                              clipBehavior: _closing ? Clip.none : Clip.hardEdge,
+                              onDismiss: _requestClose,
+                              itemBuilder: (context, index, {required isCurrent}) =>
+                                  _previewCard(index, isCurrent: isCurrent),
+                            ),
+                          ),
+                        ),
+                        Opacity(
+                          opacity: chrome,
+                          child: Padding(
+                            padding: EdgeInsets.fromLTRB(16 + padding.left, 0, 16 + padding.right, 6),
                             child: Text(
                               _note.isEmpty ? AppLocalizations.of(context).shareHint : _note,
                               textAlign: TextAlign.center,
                               style: TextStyle(color: _note.isEmpty ? DeskColors.muted : const Color(0xFFE07A62), fontSize: 12),
                             ),
                           ),
-                          const SizedBox(height: 96),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 96),
+                      ],
                     ),
                   ),
                 ),
@@ -588,46 +634,25 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final styleId = shareStyles[index].id;
     final thumb = _thumbCards[styleId]?.bytes;
     final preview = _previewCards[styleId]?.bytes;
+    final placeholder = Center(
+      child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
+    );
     if (!isCurrent) {
       final neighbor = thumb ?? preview;
-      if (neighbor == null || neighbor.isEmpty) {
-        return Center(
-          child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
-        );
-      }
-      return SizedBox.expand(
-        child: Image.memory(
-          neighbor,
-          key: ValueKey('share-neighbor-$styleId'),
-          fit: BoxFit.contain,
-          gaplessPlayback: true,
-        ),
+      return SeamlessPreviewImage(
+        itemKey: 'share-neighbor-$styleId',
+        baseImage: neighbor != null && neighbor.isNotEmpty ? MemoryImage(neighbor) : null,
+        baseImageKey: ValueKey('share-neighbor-$styleId'),
+        placeholder: placeholder,
       );
     }
-    if ((thumb == null || thumb.isEmpty) && (preview == null || preview.isEmpty)) {
-      return Center(
-        child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
-      );
-    }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (thumb != null && thumb.isNotEmpty)
-          Image.memory(
-            thumb,
-            key: ValueKey('share-thumb-$styleId'),
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-          ),
-        if (preview != null && preview.isNotEmpty)
-          Image.memory(
-            preview,
-            key: ValueKey('share-preview-$styleId'),
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.high,
-            gaplessPlayback: true,
-          ),
-      ],
+    return SeamlessPreviewImage(
+      itemKey: styleId,
+      baseImage: thumb != null && thumb.isNotEmpty ? MemoryImage(thumb) : null,
+      baseImageKey: ValueKey('share-thumb-$styleId'),
+      highResImage: preview != null && preview.isNotEmpty ? MemoryImage(preview) : null,
+      highResImageKey: ValueKey('share-preview-$styleId'),
+      placeholder: placeholder,
     );
   }
 
