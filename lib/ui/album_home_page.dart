@@ -28,7 +28,7 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
   AlbumController get controller => widget.controller;
   double _track = 640;
   List<MediaBatch>? _cachedBatches;
-  (int, QuickRange, MediaKind?, double, double)? _layoutKey;
+  (int, QuickRange, MediaKind?, double, double, int)? _layoutKey;
 
   bool _picking = false;
   bool _shareArmed = false;
@@ -67,6 +67,7 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
       controller.kind,
       controller.viewport.pixelsPerDay,
       track,
+      controller.coverRevision,
     );
     final cached = _cachedBatches;
     if (cached != null && _layoutKey == key) return cached;

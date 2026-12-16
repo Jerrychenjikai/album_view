@@ -30,6 +30,7 @@ class AlbumController extends ChangeNotifier {
   int importYears = 0;
   MediaKind? kind;
   final Map<String, int> topIndex = {};
+  int coverRevision = 0;
   String? selectedBatchId;
   List<String>? previewIds;
   final TimelineViewport viewport = TimelineViewport();
@@ -474,6 +475,22 @@ class AlbumController extends ChangeNotifier {
   }
 
   void selectBatch(MediaBatch batch) => openBatch(batch);
+
+  /// Moves the current top cover photo of [batch] to the back and advances
+  /// the cover to the next photo underneath it.
+  void cycleBatchCover(MediaBatch batch) {
+    if (batch.items.length < 2) return;
+    final current = batch.resolvedTopIndex;
+    final next = positiveMod(current - 1, batch.items.length);
+    topIndex[batch.id] = next;
+    coverRevision++;
+    final preload = <MediaAsset>[
+      batch.items[next],
+      if (batch.items.length > 2) batch.items[positiveMod(next - 1, batch.items.length)],
+    ];
+    _enqueueThumbs(preload, front: true);
+    notifyListeners();
+  }
 
   void pumpThumbnails(List<MediaBatch> onScreen) {
     final tops = <MediaAsset>[];

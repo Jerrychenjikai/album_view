@@ -35,14 +35,31 @@ class TimelineBoard extends StatefulWidget {
   State<TimelineBoard> createState() => _TimelineBoardState();
 }
 
-class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProviderStateMixin {
+class _TimelineBoardState extends State<TimelineBoard> with TickerProviderStateMixin {
+  static const double _coverSwipeThreshold = 28.0;
+
   final Map<int, Offset> _pointers = {};
   double _travel = 0;
   bool _dragged = false;
+  Offset? _downPos;
+  int _dragAxis = 0; // 0 = undecided, 1 = horizontal pan, 2 = vertical cover swipe
+  String? _verticalBatchId;
+  double _verticalDragDy = 0;
+  int? _rightPointer;
+  Offset? _rightDownPos;
+  String? _rightBatchId;
+  int _trackpadAxis = 0;
+  String? _trackpadBatchId;
   double? _pinchStartDistance;
   double? _pinchStartPpd;
   double? _pinchFocalDay;
   double _panZoomScale = 1;
+
+  late final AnimationController _coverAnim;
+  String? _cyclingBatchId;
+  MediaBatch? _cyclingBatch;
+  int _cycleDirection = -1;
+  double _cycleStartDy = 0;
 
   late final AnimationController _flightClock;
   ResolutionFlight? _flight;
@@ -67,10 +84,20 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
         if (mounted) setState(() {});
       })
       ..addStatusListener(_onFlightStatus);
+    _coverAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 340))
+      ..addListener(() {
+        if (mounted) setState(() {});
+      })
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _commitInFlightCoverCycle();
+        }
+      });
   }
 
   @override
   void dispose() {
+    _coverAnim.dispose();
     _flightClock.dispose();
     super.dispose();
   }
@@ -365,7 +392,15 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
           opacity: shown,
           child: Transform.scale(
             scale: scale,
-            child: BatchStack(batch: batch, onTap: onTap, resolution: resolution),
+            child: BatchStack(
+              batch: batch,
+              onTap: onTap,
+              resolution: resolution,
+              dragDy: _verticalBatchId == batch.id && _cyclingBatchId != batch.id ? _verticalDragDy : 0,
+              cycleProgress: _cyclingBatchId == batch.id ? _coverAnim.value : null,
+              cycleDirection: _cycleDirection,
+              cycleStartDy: _cycleStartDy,
+            ),
           ),
         ),
       ),
@@ -397,16 +432,101 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
     widget.controller.openBatch(batch, origin: origin);
   }
 
+  MediaBatch? _hitBatch(Offset localPos) {
+    if (_flight != null || _zoomHold || widget.controller.zooming) return null;
+    final scroll = widget.controller.viewport.scrollX;
+    final visualW = TimelineMetrics.cardWidth + TimelineMetrics.fan * 2;
+    final visualH = TimelineMetrics.cardHeight + TimelineMetrics.fan;
+    for (final batch in widget.batches.reversed) {
+      if (batch.items.length < 2) continue;
+      final rect = Rect.fromLTWH(
+        batch.position.dx - scroll - visualW / 2,
+        TimelineMetrics.rulerHeight + batch.position.dy - visualH / 2,
+        visualW,
+        visualH,
+      );
+      if (rect.contains(localPos)) return batch;
+    }
+    return null;
+  }
+
+  MediaBatch? _batchById(String? id) {
+    if (id == null) return null;
+    for (final batch in widget.batches) {
+      if (batch.id == id) return batch;
+    }
+    return null;
+  }
+
+  void _commitInFlightCoverCycle() {
+    final batch = _cyclingBatch;
+    _cyclingBatch = null;
+    _cyclingBatchId = null;
+    _coverAnim.stop();
+    if (batch != null && mounted) {
+      final latest = _batchById(batch.id) ?? batch;
+      widget.controller.cycleBatchCover(latest);
+    }
+  }
+
+  void _triggerCoverCycle(String? batchId, {required int direction, required double startDy}) {
+    _commitInFlightCoverCycle();
+    final batch = _batchById(batchId);
+    if (batch == null || batch.items.length < 2) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      widget.controller.cycleBatchCover(batch);
+      return;
+    }
+    _cyclingBatchId = batch.id;
+    _cyclingBatch = batch;
+    _cycleDirection = direction;
+    _cycleStartDy = startDy;
+    _coverAnim.forward(from: 0);
+  }
+
   void _onPointerDown(PointerDownEvent event) {
+    if ((event.buttons & kSecondaryMouseButton) != 0) {
+      final hit = _hitBatch(event.localPosition);
+      if (hit != null) {
+        _rightPointer = event.pointer;
+        _rightDownPos = event.localPosition;
+        _rightBatchId = hit.id;
+        _verticalBatchId = hit.id;
+        _verticalDragDy = 0;
+      }
+      return;
+    }
     _pointers[event.pointer] = event.localPosition;
     if (_pointers.length == 1) {
       _dragged = false;
       _travel = 0;
+      _downPos = event.localPosition;
+      _dragAxis = 0;
+      _verticalDragDy = 0;
+      _verticalBatchId =
+          event.kind == PointerDeviceKind.touch ? _hitBatch(event.localPosition)?.id : null;
     }
-    if (_pointers.length == 2) _beginPinch();
+    if (_pointers.length == 2) {
+      _dragAxis = 1;
+      _verticalBatchId = null;
+      _verticalDragDy = 0;
+      _beginPinch();
+    }
   }
 
   void _onPointerMove(PointerMoveEvent event) {
+    if (event.pointer == _rightPointer) {
+      final start = _rightDownPos;
+      if (start == null) return;
+      final total = event.localPosition - start;
+      if (total.dy.abs() >= 8 && total.dy.abs() > total.dx.abs()) {
+        setState(() {
+          _verticalBatchId = _rightBatchId;
+          _verticalDragDy = total.dy;
+        });
+      }
+      return;
+    }
     final previous = _pointers[event.pointer];
     if (previous == null) return;
     _pointers[event.pointer] = event.localPosition;
@@ -418,17 +538,62 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
     final delta = event.localPosition - previous;
     _travel += delta.distance;
     if (!_dragged && _travel < 8) return;
+    if (_dragAxis == 0 && _downPos != null) {
+      final total = event.localPosition - _downPos!;
+      if (_verticalBatchId != null && total.dy.abs() > total.dx.abs() * 1.1) {
+        _dragAxis = 2;
+      } else {
+        _dragAxis = 1;
+      }
+    }
     _dragged = true;
+    if (_dragAxis == 2) {
+      final total = event.localPosition - _downPos!;
+      setState(() => _verticalDragDy = total.dy);
+      return;
+    }
     widget.controller.panBy(delta.dx, viewWidth: widget.viewWidth);
   }
 
   void _onPointerUp(PointerEvent event) {
+    if (event.pointer == _rightPointer) {
+      final batchId = _rightBatchId;
+      final dy = _verticalDragDy;
+      _rightPointer = null;
+      _rightDownPos = null;
+      _rightBatchId = null;
+      _verticalBatchId = null;
+      _verticalDragDy = 0;
+      if (event is PointerUpEvent && dy.abs() >= _coverSwipeThreshold) {
+        _triggerCoverCycle(batchId, direction: dy < 0 ? -1 : 1, startDy: dy);
+      } else if (dy != 0) {
+        setState(() {});
+      }
+      return;
+    }
     final wasPinch = _pinchStartDistance != null || _pointers.length >= 2;
+    final wasVertical = _dragAxis == 2;
+    final batchId = _verticalBatchId;
+    final dy = _verticalDragDy;
     _pointers.remove(event.pointer);
+    if (_pointers.isEmpty) {
+      _downPos = null;
+      _dragAxis = 0;
+      _verticalBatchId = null;
+      _verticalDragDy = 0;
+    }
     _pinchStartDistance = null;
     _pinchStartPpd = null;
     _pinchFocalDay = null;
-    if (wasPinch) widget.controller.endZoomGesture();
+    if (wasPinch) {
+      widget.controller.endZoomGesture();
+    } else if (wasVertical) {
+      if (event is PointerUpEvent && dy.abs() >= _coverSwipeThreshold) {
+        _triggerCoverCycle(batchId, direction: dy < 0 ? -1 : 1, startDy: dy);
+      } else if (dy != 0) {
+        setState(() {});
+      }
+    }
   }
 
   void _beginPinch() {
@@ -459,6 +624,21 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
 
   void _onPanZoomEnd(PointerPanZoomEndEvent event) {
     _panZoomScale = 1;
+    final wasVertical = _trackpadAxis == 2;
+    final batchId = _trackpadBatchId;
+    final dy = _verticalDragDy;
+    _trackpadAxis = 0;
+    _trackpadBatchId = null;
+    if (wasVertical) {
+      _verticalBatchId = null;
+      _verticalDragDy = 0;
+      if (dy.abs() >= _coverSwipeThreshold) {
+        _triggerCoverCycle(batchId, direction: dy < 0 ? -1 : 1, startDy: dy);
+      } else if (dy != 0) {
+        setState(() {});
+      }
+      return;
+    }
     widget.controller.endZoomGesture();
   }
 
@@ -475,9 +655,36 @@ class _TimelineBoardState extends State<TimelineBoard> with SingleTickerProvider
 
   void _onPanZoomStart(PointerPanZoomStartEvent event) {
     _panZoomScale = 1;
+    _trackpadAxis = 0;
+    _trackpadBatchId = _hitBatch(event.localPosition)?.id;
   }
 
   void _onPanZoomUpdate(PointerPanZoomUpdateEvent event) {
+    final scaling = event.scale > 0 && (event.scale - 1.0).abs() >= 0.015;
+    if (scaling && _trackpadAxis != 1) {
+      _trackpadAxis = 1;
+      if (_verticalBatchId != null) {
+        setState(() {
+          _verticalBatchId = null;
+          _verticalDragDy = 0;
+        });
+      }
+    }
+    if (_trackpadAxis == 0 && (event.pan.dx.abs() >= 8 || event.pan.dy.abs() >= 8)) {
+      if (_trackpadBatchId != null && event.pan.dy.abs() > event.pan.dx.abs() * 1.1) {
+        _trackpadAxis = 2;
+        _dragged = true;
+      } else {
+        _trackpadAxis = 1;
+      }
+    }
+    if (_trackpadAxis == 2) {
+      setState(() {
+        _verticalBatchId = _trackpadBatchId;
+        _verticalDragDy = event.pan.dy;
+      });
+      return;
+    }
     if (event.panDelta.dx != 0) {
       widget.controller.panBy(event.panDelta.dx, viewWidth: widget.viewWidth);
       _dragged = true;

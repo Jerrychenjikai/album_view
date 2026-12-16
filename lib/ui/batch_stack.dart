@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -16,12 +17,20 @@ class BatchStack extends StatelessWidget {
   final MediaBatch batch;
   final VoidCallback onTap;
   final TimeResolution? resolution;
+  final double dragDy;
+  final double? cycleProgress;
+  final int cycleDirection;
+  final double cycleStartDy;
 
   const BatchStack({
     super.key,
     required this.batch,
     required this.onTap,
     this.resolution,
+    this.dragDy = 0,
+    this.cycleProgress,
+    this.cycleDirection = -1,
+    this.cycleStartDy = 0,
   });
 
   @override
@@ -29,14 +38,118 @@ class BatchStack extends StatelessWidget {
     final items = batch.items;
     if (items.isEmpty) return const SizedBox.shrink();
     final top = batch.resolvedTopIndex;
-    final layers = <int>[];
     final under = items.length < 4 ? items.length - 1 : 3;
-    for (var depth = under; depth >= 1; depth--) {
-      layers.add(positiveMod(top - depth, items.length));
-    }
-    layers.add(top);
-
     final holiday = resolution != null ? HolidayRegistry.findHolidayForBatch(batch, resolution!) : null;
+    final caption = _caption(batch, context);
+    final city = batch.dominantCity == null
+        ? null
+        : localizeCityName(batch.dominantCity!, Localizations.localeOf(context).languageCode);
+    final seed = '${batch.id}-batch';
+
+    final children = <Widget>[];
+    if (cycleProgress == null || items.length < 2) {
+      final layers = <int>[];
+      for (var depth = under; depth >= 1; depth--) {
+        layers.add(positiveMod(top - depth, items.length));
+      }
+      layers.add(top);
+      final clampedDrag = dragDy.clamp(-72.0, 72.0).toDouble();
+      for (var i = 0; i < layers.length; i++) {
+        final isTop = layers[i] == top;
+        final depth = (layers.length - 1 - i).toDouble();
+        final extraDy = isTop ? clampedDrag * 0.55 : 0.0;
+        final extraAngle = isTop ? clampedDrag * 0.0012 : 0.0;
+        final extraScale = isTop ? 1.0 + (clampedDrag.abs() / 72.0) * 0.04 : 1.0;
+        children.add(
+          _Print(
+            key: ValueKey(items[layers[i]].id),
+            asset: items[layers[i]],
+            depthFromTop: depth,
+            baseRotation: batch.rotation,
+            caption: caption,
+            city: city,
+            showCaption: isTop,
+            holiday: isTop ? holiday : null,
+            seed: seed,
+            extraOffset: Offset(0, extraDy),
+            extraRotation: extraAngle,
+            scale: extraScale,
+          ),
+        );
+      }
+    } else {
+      final t = cycleProgress!.clamp(0.0, 1.0);
+      final dir = cycleDirection >= 0 ? 1 : -1;
+      final shift = Curves.easeOutCubic.transform(t);
+      final newTop = positiveMod(top - 1, items.length);
+      final startDy = cycleStartDy.clamp(-72.0, 72.0).toDouble() * 0.55;
+      final startRot = cycleStartDy.clamp(-72.0, 72.0).toDouble() * 0.0012;
+      final peakY = dir * (TimelineMetrics.cardHeight * 0.58);
+      const peakX = -10.0;
+      final backX = -under * 7.0;
+      final backY = under * 5.0;
+      final backAngle = under * 0.035 * (under.isOdd ? -1 : 1);
+
+      final bool behindStack = t > 0.5;
+      final double topX;
+      final double topY;
+      final double topRot;
+      final double topScale;
+      if (!behindStack) {
+        final u = Curves.easeOutCubic.transform(t / 0.5);
+        topX = lerpDouble(0.0, peakX, u)!;
+        topY = lerpDouble(startDy, peakY, u)!;
+        topRot = lerpDouble(startRot, dir * 0.11, u)!;
+        topScale = lerpDouble(1.0, 0.96, u)!;
+      } else {
+        final u = Curves.easeInOutCubic.transform((t - 0.5) / 0.5);
+        topX = lerpDouble(peakX, backX, u)!;
+        topY = lerpDouble(peakY, backY, u)!;
+        topRot = lerpDouble(dir * 0.11, backAngle, u)!;
+        topScale = lerpDouble(0.96, 1.0, u)!;
+      }
+      final topOpacity = items.length > 4 && t > 0.8 ? (1.0 - (t - 0.8) / 0.2).clamp(0.0, 1.0) : 1.0;
+
+      final movingTop = Opacity(
+        key: ValueKey(items[top].id),
+        opacity: topOpacity,
+        child: _Print(
+          asset: items[top],
+          depthFromTop: 0,
+          baseRotation: batch.rotation,
+          caption: caption,
+          city: city,
+          showCaption: !behindStack,
+          holiday: !behindStack ? holiday : null,
+          seed: seed,
+          extraOffset: Offset(topX, topY),
+          extraRotation: topRot,
+          scale: topScale,
+        ),
+      );
+
+      if (behindStack) children.add(movingTop);
+
+      for (var depth = under; depth >= 1; depth--) {
+        final idx = positiveMod(top - depth, items.length);
+        final isNewTop = idx == newTop;
+        children.add(
+          _Print(
+            key: ValueKey(items[idx].id),
+            asset: items[idx],
+            depthFromTop: depth - shift,
+            baseRotation: batch.rotation,
+            caption: caption,
+            city: city,
+            showCaption: isNewTop && behindStack,
+            holiday: isNewTop && behindStack ? holiday : null,
+            seed: seed,
+          ),
+        );
+      }
+
+      if (!behindStack) children.add(movingTop);
+    }
 
     return GestureDetector(
       onTap: onTap,
@@ -47,21 +160,7 @@ class BatchStack extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           clipBehavior: Clip.none,
-          children: [
-            for (var i = 0; i < layers.length; i++)
-              _Print(
-                asset: items[layers[i]],
-                depthFromTop: layers.length - 1 - i,
-                baseRotation: batch.rotation,
-                caption: _caption(batch, context),
-                city: batch.dominantCity == null
-                    ? null
-                    : localizeCityName(batch.dominantCity!, Localizations.localeOf(context).languageCode),
-                showCaption: layers[i] == top,
-                holiday: layers[i] == top ? holiday : null,
-                seed: '${batch.id}-batch',
-              ),
-          ],
+          children: children,
         ),
       ),
     );
@@ -87,15 +186,19 @@ class BatchStack extends StatelessWidget {
 
 class _Print extends StatelessWidget {
   final MediaAsset asset;
-  final int depthFromTop;
+  final double depthFromTop;
   final double baseRotation;
   final String caption;
   final String? city;
   final bool showCaption;
   final Holiday? holiday;
   final String seed;
+  final Offset extraOffset;
+  final double extraRotation;
+  final double scale;
 
   const _Print({
+    super.key,
     required this.asset,
     required this.depthFromTop,
     required this.baseRotation,
@@ -104,13 +207,17 @@ class _Print extends StatelessWidget {
     required this.showCaption,
     this.holiday,
     this.seed = '',
+    this.extraOffset = Offset.zero,
+    this.extraRotation = 0,
+    this.scale = 1,
   });
 
   @override
   Widget build(BuildContext context) {
-    final dx = depthFromTop == 0 ? 0.0 : -depthFromTop * 7.0;
-    final dy = depthFromTop * 5.0;
-    final angle = baseRotation + depthFromTop * 0.035 * (depthFromTop.isOdd ? -1 : 1);
+    final dx = -depthFromTop * 7.0 + extraOffset.dx;
+    final dy = depthFromTop * 5.0 + extraOffset.dy;
+    final sign = depthFromTop.round().isOdd ? -1.0 : 1.0;
+    final angle = baseRotation + depthFromTop * 0.035 * sign + extraRotation;
     Widget card = Container(
       width: TimelineMetrics.cardWidth,
       height: TimelineMetrics.cardHeight,
@@ -186,9 +293,12 @@ class _Print extends StatelessWidget {
 
     return Transform.translate(
       offset: Offset(dx, dy),
-      child: Transform.rotate(
-        angle: angle,
-        child: card,
+      child: Transform.scale(
+        scale: scale,
+        child: Transform.rotate(
+          angle: angle,
+          child: card,
+        ),
       ),
     );
   }
