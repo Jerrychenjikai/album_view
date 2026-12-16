@@ -672,26 +672,44 @@ void main() {
       expect(resolveCalls, 0);
       expect(players, isEmpty);
 
-      // Single tap -> lazily initializes and starts playing.
+      // Single tap -> lazily initializes and starts playing (after double-tap window).
       await tester.tapAt(const Offset(400, 300));
-      await tester.pump();
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       expect(resolveCalls, 1);
       expect(players.length, 1);
       expect(players.single.initialized, isTrue);
       expect(players.single.playing, isTrue);
       expect(players.single.playCalls, 1);
 
-      // Simulate playback advancing to 5s, then tap again to pause.
+      // Double-tap zooms the video to 2x WITHOUT toggling play/pause.
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
+      expect(tester.widget<Transform>(zoomedVideoTransform()).transform.storage[0], closeTo(2.0, 0.01));
+      expect(players.single.playing, isTrue);
+      expect(players.single.pauseCalls, 0);
+
+      // Double-tap again resets zoom to 1x WITHOUT toggling play/pause.
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
+      expect(tester.widget<Transform>(zoomedVideoTransform()).transform.storage[0], closeTo(1.0, 0.01));
+      expect(players.single.playing, isTrue);
+      expect(players.single.pauseCalls, 0);
+
+      // Simulate playback advancing to 5s, then single tap again to pause.
       players.single.advanceTo(const Duration(seconds: 5));
       await tester.tapAt(const Offset(400, 300));
-      await tester.pump();
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       expect(players.single.playing, isFalse);
       expect(players.single.pauseCalls, 1);
       expect(players.single.position, const Duration(seconds: 5));
 
-      // Tap again -> resumes from 5s (NOT reset to 0).
+      // Single tap again -> resumes from 5s (NOT reset to 0).
       await tester.tapAt(const Offset(400, 300));
-      await tester.pump();
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       expect(players.single.playing, isTrue);
       expect(players.single.playCalls, 2);
       expect(players.single.position, const Duration(seconds: 5));
@@ -799,8 +817,9 @@ void main() {
       expect(zoomedVideoTransform(), findsOneWidget);
       expect(players.single.seekCalls, greaterThan(0));
 
-      // Click inside video exits and disposes player on desktop.
+      // Click inside video exits and disposes player on desktop (after double-click window).
       await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout);
       await tester.pumpAndSettle();
       expect(zoomedVideoTransform(), findsNothing);
       expect(players.single.disposed, isTrue);

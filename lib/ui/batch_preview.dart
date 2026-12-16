@@ -125,7 +125,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       ..addListener(_rebuild);
     _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 340))
       ..addListener(_rebuild);
-    _zoom = PreviewGestureController(vsync: this)..addListener(_rebuild);
+    _zoom = PreviewGestureController(
+      vsync: this,
+      onSingleTap: _onPreviewTap,
+    )..addListener(_rebuild);
     _video = VideoSession(
       resolveOriginal: widget.resolveOriginal,
       playbackFactory: widget.videoPlaybackFactory,
@@ -545,10 +548,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                           enableRightDragPan: !_isMobile,
                           enableTrackpadHorizontalSwipe: !_isMobile,
                           enableTrackpadDismiss: !_isMobile,
-                          enableDoubleTapZoom: _zoomedAsset?.kind != MediaKind.video,
                           shouldIgnorePointer: _inScrubber,
                           onDismiss: _leavePhoto,
-                          onTap: _onPreviewTap,
                           itemBuilder: (context, index, {required isCurrent}) {
                             final asset = widget.items[index];
                             if (!isCurrent) return PreviewNeighborView(asset: asset);

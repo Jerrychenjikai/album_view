@@ -1,6 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+
+part 'preview_gesture_desktop.dart';
+
+typedef PreviewTapCallback = void Function(Offset globalPosition, {required bool insideItem});
 
 enum _SingleDragMode {
   none,
@@ -33,6 +38,15 @@ class PreviewGestureController extends ChangeNotifier {
   static const Duration panSpringDuration = Duration(milliseconds: 200);
   static const Duration zoomAnimationDuration = Duration(milliseconds: 220);
   static const Duration dismissResetDuration = Duration(milliseconds: 180);
+  static const Duration doubleTapTimeout = Duration(milliseconds: 260);
+  static const double doubleTapSlop = 36.0;
+
+  PreviewTapCallback? onSingleTap;
+  PreviewTapCallback? onDoubleTap;
+
+  Timer? _singleTapTimer;
+  Duration? _lastTapTimeStamp;
+  Offset? _lastTapGlobalPos;
 
   double _scale = 1.0;
   Offset _pan = Offset.zero;
@@ -78,7 +92,11 @@ class PreviewGestureController extends ChangeNotifier {
   late final AnimationController _dismissResetAnim;
   late final AnimationController _zoomAnim;
 
-  PreviewGestureController({required TickerProvider vsync}) {
+  PreviewGestureController({
+    required TickerProvider vsync,
+    this.onSingleTap,
+    this.onDoubleTap,
+  }) {
     _swipeAnim = AnimationController(vsync: vsync, duration: swipeAnimationDuration)
       ..addListener(() {
         final eased = Curves.easeOutCubic.transform(_swipeAnim.value);
@@ -198,8 +216,85 @@ class PreviewGestureController extends ChangeNotifier {
     }
   }
 
+  /// Binds or replaces single-tap and double-tap callbacks (e.g. for external
+  /// video play/pause or dismiss handling).
+  void bindCallbacks({
+    PreviewTapCallback? onSingleTap,
+    PreviewTapCallback? onDoubleTap,
+  }) {
+    if (onSingleTap != null) this.onSingleTap = onSingleTap;
+    if (onDoubleTap != null) this.onDoubleTap = onDoubleTap;
+  }
+
+  /// Cancels any pending single-tap timer (called when a new pointer goes down).
+  void cancelPendingSingleTap() {
+    _singleTapTimer?.cancel();
+    _singleTapTimer = null;
+  }
+
+  /// Clears all single/double-tap disambiguation state.
+  void clearTapTracking() {
+    cancelPendingSingleTap();
+    _lastTapTimeStamp = null;
+    _lastTapGlobalPos = null;
+  }
+
+  /// Distinguishes single-tap from double-tap so single-tap actions (such as
+  /// video play/pause or desktop click-to-exit) never conflict with double-tap zoom.
+  void handlePrimaryTapUp({
+    required PointerUpEvent event,
+    required bool insideItem,
+    required Offset localFocal,
+    required Size viewSize,
+    required Size fittedSize,
+    required bool disableAnimations,
+    bool enableDoubleTapZoom = true,
+    double doubleTapScale = 2.0,
+    PreviewTapCallback? onSingleTapOverride,
+    PreviewTapCallback? onDoubleTapOverride,
+  }) {
+    final singleTap = onSingleTapOverride ?? onSingleTap;
+    final doubleTap = onDoubleTapOverride ?? onDoubleTap;
+    if (insideItem && (enableDoubleTapZoom || doubleTap != null)) {
+      final prevTime = _lastTapTimeStamp;
+      final prevPos = _lastTapGlobalPos;
+      if (prevTime != null &&
+          prevPos != null &&
+          event.timeStamp >= prevTime &&
+          (event.timeStamp - prevTime) <= doubleTapTimeout &&
+          (event.position - prevPos).distance <= doubleTapSlop) {
+        clearTapTracking();
+        if (enableDoubleTapZoom) {
+          toggleDoubleTapZoom(
+            localFocal: localFocal,
+            viewSize: viewSize,
+            fittedSize: fittedSize,
+            disableAnimations: disableAnimations,
+            doubleTapScale: doubleTapScale,
+          );
+        }
+        doubleTap?.call(event.position, insideItem: true);
+        return;
+      }
+      _lastTapTimeStamp = event.timeStamp;
+      _lastTapGlobalPos = event.position;
+      if (singleTap != null) {
+        final tapPos = event.position;
+        cancelPendingSingleTap();
+        _singleTapTimer = Timer(doubleTapTimeout, () {
+          clearTapTracking();
+          singleTap(tapPos, insideItem: true);
+        });
+      }
+      return;
+    }
+    clearTapTracking();
+    singleTap?.call(event.position, insideItem: insideItem);
+  }
+
   /// Resets transform and all in-progress gesture state (called on open/close/switch).
   void resetAll({bool notify = false}) {
+    clearTapTracking();
     _swipeAnim.stop();
     _panSpringAnim.stop();
     _dismissResetAnim.stop();
@@ -231,6 +326,7 @@ class PreviewGestureController extends ChangeNotifier {
   /// Clears active gesture handles while keeping `_scale`, `_pan`, `_dismissDy`
   /// intact so the close animation can interpolate smoothly back to the card.
   void clearActiveGestures() {
+    clearTapTracking();
     _zoomAnim.stop();
     _panSpringAnim.stop();
     _onSwipeComplete = null;
@@ -249,6 +345,7 @@ class PreviewGestureController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void startRightPan(int pointer, Offset position) {
+    clearTapTracking();
     _zoomAnim.stop();
     _panSpringAnim.stop();
     _rightPanPointer = pointer;
@@ -294,6 +391,7 @@ class PreviewGestureController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void onSinglePrimaryDown(PointerDownEvent event) {
+    cancelPendingSingleTap();
     commitPendingSwipeAnimation();
     _zoomAnim.stop();
     _panSpringAnim.stop();
@@ -450,6 +548,7 @@ class PreviewGestureController extends ChangeNotifier {
     required void Function(int step) onCommitStep,
     VoidCallback? onDismiss,
   }) {
+    clearTapTracking();
     final mode = _dragMode;
     final activeSwipeDx = _swipeDx;
     final activeDismissDy = _dismissDy;
@@ -507,6 +606,7 @@ class PreviewGestureController extends ChangeNotifier {
     required bool photoReady,
     required List<Offset> localPoints,
   }) {
+    clearTapTracking();
     _zoomAnim.stop();
     _panSpringAnim.stop();
     _usedMultiTouch = true;
@@ -657,242 +757,11 @@ class PreviewGestureController extends ChangeNotifier {
     _dismissResetAnim.forward(from: 0);
   }
 
-  // ---------------------------------------------------------------------------
-  // Scroll zoom, trackpad pan-zoom, and double-tap zoom toggle
-  // ---------------------------------------------------------------------------
-
-  void onScrollZoom({
-    required double scrollDeltaDy,
-    required Offset localFocal,
-    required Size viewSize,
-    required Size fittedSize,
-  }) {
-    _zoomAnim.stop();
-    _panSpringAnim.stop();
-    final nextScale = (_scale * math.exp(-scrollDeltaDy * 0.0016)).clamp(1.0, 6.0);
-    final effectiveScale = nextScale <= 1.001 ? 1.0 : nextScale;
-    final center = Offset(viewSize.width / 2, viewSize.height / 2);
-    final ratio = effectiveScale / _scale;
-    final nextPan = effectiveScale <= 1.001
-        ? Offset.zero
-        : clampPan(
-            _pan * ratio + (localFocal - center) * (1 - ratio),
-            effectiveScale,
-            viewSize: viewSize,
-            fittedSize: fittedSize,
-          );
-    _scale = effectiveScale;
-    _pan = nextPan;
-    notifyListeners();
-  }
-
-  void onTrackpadStart([Duration? timeStamp]) {
-    commitPendingSwipeAnimation();
-    _zoomAnim.stop();
-    _panSpringAnim.stop();
-    _panZoomScale = 1.0;
-    _trackpadMode = _TrackpadMode.none;
-    _trackpadStartPan = _pan;
-    _trackpadLastTime = timeStamp;
-    _velocityX = 0.0;
-    _velocityY = 0.0;
-    var changed = false;
-    if (_swipeAnim.isAnimating) {
-      _swipeAnim.stop();
-      _swipeDx = 0.0;
-      changed = true;
-    }
-    if (_dismissResetAnim.isAnimating) {
-      _dismissResetAnim.stop();
-      _dismissDy = 0.0;
-      changed = true;
-    }
-    if (changed) notifyListeners();
-  }
-
-  void onTrackpadUpdate({
-    required double eventScale,
-    required Offset pan,
-    required Offset panDelta,
-    required Offset localFocal,
-    required Size viewSize,
-    required Size fittedSize,
-    Duration? timeStamp,
-    bool canSwipeLeft = true,
-    bool canSwipeRight = true,
-    bool allowHorizontalSwipe = true,
-    bool allowDismiss = false,
-  }) {
-    if (timeStamp != null && _trackpadLastTime != null) {
-      final dtUs = (timeStamp - _trackpadLastTime!).inMicroseconds;
-      if (dtUs > 0) {
-        final instantVx = panDelta.dx * 1e6 / dtUs;
-        final instantVy = panDelta.dy * 1e6 / dtUs;
-        _velocityX = _velocityX * 0.5 + instantVx * 0.5;
-        _velocityY = _velocityY * 0.5 + instantVy * 0.5;
-      }
-    }
-    if (timeStamp != null) _trackpadLastTime = timeStamp;
-
-    final scaleChanged = eventScale > 0 && (eventScale - 1.0).abs() >= 0.015;
-    if (scaleChanged && _trackpadMode != _TrackpadMode.zoomPan) {
-      _trackpadMode = _TrackpadMode.zoomPan;
-      _swipeDx = 0.0;
-      _dismissDy = 0.0;
-    }
-
-    final maxX = maxPanX(_scale, viewSize: viewSize, fittedSize: fittedSize);
-    final maxY = maxPanY(_scale, viewSize: viewSize, fittedSize: fittedSize);
-    final canPanX = maxX > 0.5;
-    final canPanY = maxY > 0.5;
-    final startedAtLeftEdge = _trackpadStartPan.dx <= -maxX + _edgeEpsilon;
-    final startedAtRightEdge = _trackpadStartPan.dx >= maxX - _edgeEpsilon;
-    final startedAtTopEdge = _trackpadStartPan.dy >= maxY - _edgeEpsilon;
-
-    if (_trackpadMode == _TrackpadMode.none) {
-      if (pan.dx.abs() >= 8 || pan.dy.abs() >= 8) {
-        final mostlyHorizontal = pan.dx.abs() > pan.dy.abs();
-        final mostlyDownward = pan.dy >= 8 && pan.dy >= pan.dx.abs() * 0.6;
-        if (allowHorizontalSwipe && mostlyHorizontal) {
-          final pullingNextFromEdge = pan.dx < 0 && (!canPanX || startedAtLeftEdge);
-          final pullingPrevFromEdge = pan.dx > 0 && (!canPanX || startedAtRightEdge);
-          if (pullingNextFromEdge || pullingPrevFromEdge) {
-            _trackpadMode = _TrackpadMode.swipeH;
-          } else if (canPanX || canPanY) {
-            _trackpadMode = _TrackpadMode.zoomPan;
-          }
-        } else if (allowDismiss && mostlyDownward && (!canPanY || startedAtTopEdge)) {
-          _trackpadMode = _TrackpadMode.dismissV;
-        } else if (canPanX || canPanY) {
-          _trackpadMode = _TrackpadMode.zoomPan;
-        } else if (allowHorizontalSwipe && mostlyHorizontal) {
-          _trackpadMode = _TrackpadMode.swipeH;
-        } else if (allowDismiss && mostlyDownward) {
-          _trackpadMode = _TrackpadMode.dismissV;
-        }
-      }
-    }
-
-    switch (_trackpadMode) {
-      case _TrackpadMode.none:
-        return;
-
-      case _TrackpadMode.dismissV:
-        _dismissDy = math.max(0.0, pan.dy);
-        notifyListeners();
-        return;
-
-      case _TrackpadMode.swipeH:
-        final blocked = (pan.dx < 0 && !canSwipeLeft) || (pan.dx > 0 && !canSwipeRight);
-        _swipeDx = blocked ? pan.dx * boundaryDamping : pan.dx;
-        notifyListeners();
-        return;
-
-      case _TrackpadMode.zoomPan:
-        var nextScale = _scale;
-        if (eventScale > 0) {
-          final factor = eventScale / _panZoomScale;
-          _panZoomScale = eventScale;
-          if ((factor - 1).abs() >= 0.0008) {
-            nextScale = (_scale * factor).clamp(1.0, 6.0);
-          }
-        }
-        final effectiveScale = nextScale <= 1.001 ? 1.0 : nextScale;
-        final center = Offset(viewSize.width / 2, viewSize.height / 2);
-        final ratio = effectiveScale / _scale;
-        final nextPan = _pan * ratio + (localFocal - center) * (1 - ratio) + panDelta;
-        _scale = effectiveScale;
-        _pan = _dampPan(nextPan, _scale, viewSize: viewSize, fittedSize: fittedSize);
-        notifyListeners();
-        return;
-    }
-  }
-
-  void onTrackpadEnd({
-    required Size viewSize,
-    required Size fittedSize,
-    required bool canStepPrev,
-    required bool canStepNext,
-    required double pageStride,
-    required bool disableAnimations,
-    required void Function(int step) onCommitStep,
-    VoidCallback? onDismiss,
-  }) {
-    final mode = _trackpadMode;
-    _trackpadMode = _TrackpadMode.none;
-    _trackpadLastTime = null;
-    _panZoomScale = 1.0;
-
-    if (mode == _TrackpadMode.dismissV) {
-      if (_dismissDy >= 80 || (_dismissDy >= 24 && _velocityY >= 400)) {
-        onDismiss?.call();
-      } else {
-        springBackDismiss(disableAnimations: disableAnimations);
-      }
-      return;
-    }
-
-    if (mode == _TrackpadMode.swipeH || _swipeDx != 0) {
-      final crossed = _swipeDx.abs() >= swipeDragThreshold ||
-          (_swipeDx.abs() >= swipeFlingMinDistance && _velocityX.abs() >= swipeFlingMinVelocity);
-      final step = !crossed ? 0 : (_swipeDx < 0 ? 1 : -1);
-      final canStep = (step < 0 && canStepPrev) || (step > 0 && canStepNext);
-      if (canStep) {
-        animateSwipeTo(
-          targetDx: -step * pageStride,
-          disableAnimations: disableAnimations,
-          onComplete: () => onCommitStep(step),
-        );
-      } else {
-        springBackSwipe(disableAnimations: disableAnimations);
-      }
-      return;
-    }
-
-    springBackPanIfNeeded(
-      viewSize: viewSize,
-      fittedSize: fittedSize,
-      disableAnimations: disableAnimations,
-    );
-  }
-
-  /// Resets zoom and pan to `1.0` / `Offset.zero` if currently zoomed or panned;
-  /// otherwise zooms in to [doubleTapScale] anchored at [localFocal].
-  void toggleDoubleTapZoom({
-    required Offset localFocal,
-    required Size viewSize,
-    required Size fittedSize,
-    required bool disableAnimations,
-    double doubleTapScale = 2.0,
-  }) {
-    _zoomAnim.stop();
-    _panSpringAnim.stop();
-    final double targetScale;
-    final Offset targetPan;
-    if (!isZoomReset) {
-      targetScale = 1.0;
-      targetPan = Offset.zero;
-    } else {
-      targetScale = doubleTapScale.clamp(1.0, 6.0);
-      final center = Offset(viewSize.width / 2, viewSize.height / 2);
-      final rawPan = (localFocal - center) * (1 - targetScale);
-      targetPan = clampPan(rawPan, targetScale, viewSize: viewSize, fittedSize: fittedSize);
-    }
-    if (disableAnimations) {
-      _scale = targetScale;
-      _pan = targetPan;
-      notifyListeners();
-      return;
-    }
-    _zoomFromScale = _scale;
-    _zoomToScale = targetScale;
-    _zoomFromPan = _pan;
-    _zoomToPan = targetPan;
-    _zoomAnim.forward(from: 0);
-  }
+  void _notify() => notifyListeners();
 
   @override
   void dispose() {
+    clearTapTracking();
     _swipeAnim.dispose();
     _panSpringAnim.dispose();
     _dismissResetAnim.dispose();

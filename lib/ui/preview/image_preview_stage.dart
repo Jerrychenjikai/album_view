@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -39,8 +37,8 @@ Size fitPreviewAspect(
 /// - Optional single-finger swipe-down dismiss and hero-style pop transitions.
 /// - Seamless in-place item replacement (pair with `SeamlessPreviewImage`).
 class ImagePreviewStage extends StatefulWidget {
-  static const Duration doubleTapTimeout = Duration(milliseconds: 260);
-  static const double doubleTapSlop = 36.0;
+  static const Duration doubleTapTimeout = PreviewGestureController.doubleTapTimeout;
+  static const double doubleTapSlop = PreviewGestureController.doubleTapSlop;
 
   final int itemCount;
   final int currentIndex;
@@ -108,7 +106,8 @@ class ImagePreviewStage extends StatefulWidget {
   final VoidCallback? onDismiss;
 
   /// Called on a clean primary tap/click (no drag or multi-touch).
-  final void Function(Offset globalPosition, {required bool insideItem})? onTap;
+  /// When omitted, falls back to [PreviewGestureController.onSingleTap].
+  final PreviewTapCallback? onTap;
 
   const ImagePreviewStage({
     super.key,
@@ -149,9 +148,6 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
   bool _dragged = false;
   bool _panZoomActive = false;
   Size _view = Size.zero;
-  Timer? _singleTapTimer;
-  Duration? _lastTapTimeStamp;
-  Offset? _lastTapGlobalPos;
 
   PreviewGestureController get _controller => widget.controller ?? _ownedController!;
 
@@ -184,23 +180,16 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
       _controller.addListener(_onControllerChanged);
     }
     if (oldWidget.currentIndex != widget.currentIndex || !widget.enabled) {
-      _clearTapTracking();
+      _controller.clearTapTracking();
     }
   }
 
   @override
   void dispose() {
-    _singleTapTimer?.cancel();
+    _controller.clearTapTracking();
     _controller.removeListener(_onControllerChanged);
     _ownedController?.dispose();
     super.dispose();
-  }
-
-  void _clearTapTracking() {
-    _singleTapTimer?.cancel();
-    _singleTapTimer = null;
-    _lastTapTimeStamp = null;
-    _lastTapGlobalPos = null;
   }
 
   void _onControllerChanged() {
@@ -255,7 +244,7 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
     if (widget.shouldIgnorePointer?.call(event.position) ?? false) return;
     final secondary = (event.buttons & kSecondaryMouseButton) != 0;
     if (secondary) {
-      _clearTapTracking();
+      _controller.clearTapTracking();
       if (_rightDragPanEnabled && widget.enabled) {
         _controller.startRightPan(event.pointer, event.position);
       }
@@ -264,8 +253,6 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
     if (event.kind == PointerDeviceKind.mouse && (event.buttons & kPrimaryMouseButton) == 0) {
       return;
     }
-    _singleTapTimer?.cancel();
-    _singleTapTimer = null;
     _pointers[event.pointer] = event.position;
     if (_pointers.length == 1) {
       _dragged = false;
@@ -273,7 +260,6 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
       _controller.onSinglePrimaryDown(event);
     }
     if (_pointers.length >= 2) {
-      _clearTapTracking();
       _controller.onMultiTouchDown(photoReady: widget.enabled, localPoints: _localPointerList());
     }
   }
@@ -350,7 +336,7 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
     if (_pointers.isNotEmpty) return;
 
     if (!widget.enabled) {
-      _clearTapTracking();
+      _controller.clearTapTracking();
       _controller.springBackDismiss(disableAnimations: reduce);
       _controller.springBackSwipe(disableAnimations: reduce);
       _controller.springBackPanIfNeeded(
@@ -361,7 +347,6 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
       return;
     }
     if (hadSingleDrag) {
-      _clearTapTracking();
       _controller.finishSingleDrag(
         event,
         viewSize: _view,
@@ -380,49 +365,25 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
       return;
     }
     if (!wasDrag && !wasMultiTouch && event is PointerUpEvent) {
-      final insideItem = _insideActiveItem(event.position);
-      if (widget.enableDoubleTapZoom && insideItem) {
-        final prevTime = _lastTapTimeStamp;
-        final prevPos = _lastTapGlobalPos;
-        if (prevTime != null &&
-            prevPos != null &&
-            event.timeStamp >= prevTime &&
-            (event.timeStamp - prevTime) <= ImagePreviewStage.doubleTapTimeout &&
-            (event.position - prevPos).distance <= ImagePreviewStage.doubleTapSlop) {
-          _clearTapTracking();
-          _controller.toggleDoubleTapZoom(
-            localFocal: _globalToLocal(event.position),
-            viewSize: _view,
-            fittedSize: fitted,
-            disableAnimations: reduce,
-            doubleTapScale: widget.doubleTapScale,
-          );
-          return;
-        }
-        _lastTapTimeStamp = event.timeStamp;
-        _lastTapGlobalPos = event.position;
-        if (widget.onTap != null) {
-          final tapPos = event.position;
-          _singleTapTimer?.cancel();
-          _singleTapTimer = Timer(ImagePreviewStage.doubleTapTimeout, () {
-            _singleTapTimer = null;
-            if (!mounted || !widget.enabled) return;
-            widget.onTap?.call(tapPos, insideItem: true);
-          });
-        }
-        return;
-      }
-      _clearTapTracking();
-      widget.onTap?.call(event.position, insideItem: insideItem);
+      _controller.handlePrimaryTapUp(
+        event: event,
+        insideItem: _insideActiveItem(event.position),
+        localFocal: _globalToLocal(event.position),
+        viewSize: _view,
+        fittedSize: fitted,
+        disableAnimations: reduce,
+        enableDoubleTapZoom: widget.enableDoubleTapZoom,
+        doubleTapScale: widget.doubleTapScale,
+        onSingleTapOverride: widget.onTap,
+      );
     } else {
-      _clearTapTracking();
+      _controller.clearTapTracking();
     }
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (!widget.enableScrollZoom || !widget.enabled || event is! PointerScrollEvent) return;
     if (widget.shouldIgnorePointer?.call(event.position) ?? false) return;
-    _clearTapTracking();
     _controller.onScrollZoom(
       scrollDeltaDy: event.scrollDelta.dy,
       localFocal: _globalToLocal(event.position),
@@ -436,7 +397,6 @@ class _ImagePreviewStageState extends State<ImagePreviewStage> with TickerProvid
       _panZoomActive = false;
       return;
     }
-    _clearTapTracking();
     _panZoomActive = true;
     _controller.onTrackpadStart(event.timeStamp);
   }
