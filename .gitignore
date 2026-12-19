@@ -45,3 +45,9 @@ app.*.map.json
 /android/app/release
 # Widget Preview related
 .widget_preview/
+
+# Python / Blender promo artifacts
+**/__pycache__/
+*.py[cod]
+marketing/blender_promo/output/
+
