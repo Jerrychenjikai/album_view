@@ -99,8 +99,8 @@ COPY = {
         "shot06_sub": "流光于桌，岁影成帧",
         "shot06_platforms": "iPhone & macOS",
         "ruler_dates": [
-            "10月24日", "10月25日", "10月26日", "10月27日", "10月28日",
-            "10月29日", "10月30日", "10月31日", "11月1日", "11月2日",
+            "2月13日", "2月14日", "2月15日", "2月16日", "2月17日",
+            "2月18日", "2月19日", "2月20日", "2月21日", "2月22日",
         ],
     },
     "en": {
@@ -122,8 +122,8 @@ COPY = {
         "shot06_sub": "Where your moments gather again.",
         "shot06_platforms": "iPhone & macOS",
         "ruler_dates": [
-            "Oct 24", "Oct 25", "Oct 26", "Oct 27", "Oct 28",
-            "Oct 29", "Oct 30", "Oct 31", "Nov 1", "Nov 2",
+            "Dec 21", "Dec 22", "Dec 23", "Dec 24", "Dec 25",
+            "Dec 26", "Dec 27", "Dec 28", "Dec 29", "Dec 30",
         ],
     },
 }
@@ -133,9 +133,97 @@ def get_copy(lang: str | None = None) -> dict:
     return COPY[lang or LANG]
 
 
+def _get_image_pixel_count(path: str) -> int:
+    """Return total pixel count (width * height) for an image file without requiring PIL."""
+    # 1. Fast path via Pillow (when running outside Blender or if PIL is installed)
+    try:
+        from PIL import Image
+
+        with Image.open(path) as im:
+            return int(im.size[0]) * int(im.size[1])
+    except Exception:
+        pass
+
+    # 2. Pure-Python header reader for PNG, JPEG, WEBP, BMP (fast, zero decode)
+    try:
+        import struct
+
+        with open(path, "rb") as f:
+            head = f.read(32)
+            # PNG
+            if len(head) >= 24 and head[:8] == b"\x89PNG\r\n\x1a\n":
+                w, h = struct.unpack(">II", head[16:24])
+                return int(w) * int(h)
+            # BMP
+            if len(head) >= 26 and head[:2] == b"BM":
+                w, h = struct.unpack("<ii", head[18:26])
+                return abs(int(w)) * abs(int(h))
+            # WEBP
+            if len(head) >= 30 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+                chunk = head[12:16]
+                if chunk == b"VP8X":
+                    w = 1 + int.from_bytes(head[24:27], "little")
+                    h = 1 + int.from_bytes(head[27:30], "little")
+                    return w * h
+                if chunk == b"VP8 " and head[23:26] == b"\x9d\x01\x2a":
+                    w, h = struct.unpack("<HH", head[26:30])
+                    return (w & 0x3FFF) * (h & 0x3FFF)
+                if chunk == b"VP8L":
+                    b0, b1, b2, b3 = head[21:25]
+                    w = 1 + (((b1 & 0x3F) << 8) | b0)
+                    h = 1 + (((b3 & 0x0F) << 10) | (b2 << 2) | ((b1 & 0xC0) >> 6))
+                    return w * h
+            # JPEG
+            if len(head) >= 2 and head[:2] == b"\xff\xd8":
+                f.seek(2)
+                while True:
+                    b = f.read(1)
+                    if not b:
+                        break
+                    while b == b"\xff":
+                        b = f.read(1)
+                        if not b:
+                            break
+                    if not b:
+                        break
+                    marker = b[0]
+                    if marker in (0xD8, 0xD9, 0x01) or (0xD0 <= marker <= 0xD7):
+                        continue
+                    seg_len_bytes = f.read(2)
+                    if len(seg_len_bytes) < 2:
+                        break
+                    seg_len = struct.unpack(">H", seg_len_bytes)[0]
+                    if marker in (
+                        0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                        0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
+                    ):
+                        sof = f.read(5)
+                        if len(sof) == 5:
+                            h, w = struct.unpack(">HH", sof[1:5])
+                            return int(w) * int(h)
+                        break
+                    f.seek(max(0, seg_len - 2), os.SEEK_CUR)
+    except Exception:
+        pass
+
+    # 3. Fallback via Blender's native image loader (handles TIFF, EXR, etc.)
+    try:
+        import bpy
+
+        img = bpy.data.images.load(path, check_existing=True)
+        w, h = img.size[0], img.size[1]
+        if w > 0 and h > 0:
+            return int(w) * int(h)
+    except Exception:
+        pass
+
+    return 0
+
+
 def list_photos() -> list[str]:
-    """Return sorted list of photo file paths in marketing/photos/."""
-    exts = {".png", ".jpg", ".jpeg", ".webp"}
+    """Auto-discover all supported image files in marketing/photos/ and automatically
+    place the highest pixel-count photo first for the opening full-screen hero shot."""
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
     if not os.path.isdir(PHOTOS_DIR):
         return []
     files = [
@@ -143,9 +231,8 @@ def list_photos() -> list[str]:
         for f in sorted(os.listdir(PHOTOS_DIR))
         if os.path.splitext(f)[1].lower() in exts and not f.startswith(".")
     ]
-    # Put the sunlit train window photo (15.51.50) first as hero opening shot if present
-    for idx, path in enumerate(files):
-        if "15.51.50" in os.path.basename(path):
-            files.insert(0, files.pop(idx))
-            break
+    if len(files) > 1:
+        hero_idx = max(range(len(files)), key=lambda i: _get_image_pixel_count(files[i]))
+        if hero_idx != 0:
+            files.insert(0, files.pop(hero_idx))
     return files

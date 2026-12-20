@@ -46,9 +46,9 @@ SHOT_KEYFRAMES = {
     1: [110, 260],
     2: [455, 620, 780],
     3: [1040, 1170, 1360],
-    4: [1545, 1750, 1950],
+    4: [1520, 1690, 1840, 1980],
     5: [2160, 2300, 2420, 2480],
-    6: [2615, 2650, 2780],
+    6: [2550, 2585, 2600, 2650, 2780],
 }
 
 
@@ -93,6 +93,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--samples", type=int, default=16)
     parser.add_argument("--frame-step", type=int, default=3, help="Step for preview mode (3 = 20fps)")
+    parser.add_argument(
+        "--pack",
+        action="store_true",
+        help="Pack all external textures and fonts into the saved .blend file for portability",
+    )
     return parser.parse_args(argv)
 
 
@@ -143,8 +148,13 @@ def main() -> None:
     scene_06.build_shot_06(ctx, s1, s2, s5, lang)
 
     blend_path = os.path.join(config.OUTPUT_DIR, f"lighttable_promo_{lang}.blend")
-    bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-    print(f"Saved complete 6-shot Blender scene: {blend_path}")
+    if args.pack:
+        bpy.ops.file.pack_all()
+        bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
+        print(f"Saved self-contained packed Blender scene: {blend_path}")
+    else:
+        bpy.ops.wm.save_as_mainfile(filepath=blend_path)
+        print(f"Saved complete 6-shot Blender scene: {blend_path}")
 
     scene = ctx["scene"]
     scene.frame_start = f_start

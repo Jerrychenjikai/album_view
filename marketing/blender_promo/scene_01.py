@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import bmesh
 import bpy
@@ -65,11 +66,24 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
         alpha_node.inputs[1].default_value = 1.0
 
     # -----------------------------------------------------------------------
-    # 2. Place 42 Independent Photo Cards (24 in Finder + 18 in iPhone)
+    # 2. Place Independent Photo Cards (auto-scales if >42 photos are added!)
     # -----------------------------------------------------------------------
+    total_cards = max(42, len(photos))
+    if total_cards <= 42:
+        finder_cols, finder_rows = 6, 4
+        n_finder = 24
+        p_cols, p_rows = 3, 6
+        n_phone = 18
+    else:
+        n_finder = math.ceil(total_cards * (24.0 / 42.0))
+        n_phone = total_cards - n_finder
+        finder_cols = max(6, math.ceil(math.sqrt(n_finder * 1.45)))
+        finder_rows = math.ceil(n_finder / finder_cols)
+        p_cols = max(3, math.ceil(math.sqrt(n_phone * 0.52)))
+        p_rows = math.ceil(n_phone / p_cols)
+
     grid_slots: list[tuple[float, float, float]] = []
 
-    finder_cols, finder_rows = 6, 4
     f_left = finder_x - finder_w * 0.5 + finder_w * (342.0 / 1600.0)
     f_right = finder_x - finder_w * 0.5 + finder_w * (1568.0 / 1600.0)
     f_top = finder_h * 0.5 - finder_h * (126.0 / 1040.0)
@@ -81,13 +95,14 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
     finder_slots = []
     for r in range(finder_rows):
         for c in range(finder_cols):
-            finder_slots.append((f_left + (c + 0.5) * f_dx, f_top - (r + 0.5) * f_dy, f_tile))
+            if len(finder_slots) < n_finder:
+                finder_slots.append((f_left + (c + 0.5) * f_dx, f_top - (r + 0.5) * f_dy, f_tile))
 
-    hero_slot = finder_slots.pop(1 * finder_cols + 2)
+    hero_idx = min(1 * finder_cols + 2, len(finder_slots) - 1)
+    hero_slot = finder_slots.pop(hero_idx)
     grid_slots.append(hero_slot)
     grid_slots.extend(finder_slots)
 
-    p_cols, p_rows = 3, 6
     p_left = phone_x - phone_w * 0.5 + phone_w * (36.0 / 680.0)
     p_right = phone_x - phone_w * 0.5 + phone_w * (644.0 / 680.0)
     p_top = phone_h * 0.5 - phone_h * (218.0 / 1360.0)
@@ -96,9 +111,12 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
     p_dy = (p_top - p_bot) / p_rows
     p_tile = min(p_dx, p_dy) * 0.90
 
+    phone_added = 0
     for r in range(p_rows):
         for c in range(p_cols):
-            grid_slots.append((p_left + (c + 0.5) * p_dx, p_top - (r + 0.5) * p_dy, p_tile))
+            if phone_added < n_phone:
+                grid_slots.append((p_left + (c + 0.5) * p_dx, p_top - (r + 0.5) * p_dy, p_tile))
+                phone_added += 1
 
     base_photo_size = 0.56
     cards = []

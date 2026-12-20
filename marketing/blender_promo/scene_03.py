@@ -40,8 +40,8 @@ def build_shot_03(ctx: dict, shot02_state: dict, lang: str) -> dict:
     builders.apply_ios_curve(cam, "location", p1=(0.28, 0.16), p2=(0.72, 0.86), frame_range=(960, 1170))
     builders.apply_ios_curve(cam, "rotation_euler", p1=(0.28, 0.16), p2=(0.72, 0.86), frame_range=(960, 1170))
 
-    cam.location = (-0.25, 20.2, 1.75)
-    cam.rotation_euler = (math.radians(84.0), 0.0, math.radians(3.5))
+    cam.location = (-0.25, 17.8, 1.88)
+    cam.rotation_euler = (math.radians(80.5), 0.0, math.radians(3.5))
     cam.keyframe_insert("location", frame=1440)
     cam.keyframe_insert("rotation_euler", frame=1440)
     builders.apply_ios_curve(cam, "location", p1=(0.26, 0.14), p2=(0.74, 0.88), frame_range=(1170, 1440))
@@ -184,13 +184,15 @@ def build_shot_03(ctx: dict, shot02_state: dict, lang: str) -> dict:
     # -----------------------------------------------------------------------
     hero_batch = batches[hero_idx]
     front_card = hero_batch["cards"][0]
-    sticker_file = "mid_autumn_1.png" if lang == "zh" else "christmas_1.png"
+    # ZH: iconic red Chinese lantern (2月17日 2026年春节); EN: Christmas tree (Dec 25)
+    sticker_file = "spring_festival_1.png" if lang == "zh" else "christmas_1.png"
     sticker_path = os.path.join(config.HOLIDAYS_DIR, sticker_file)
 
     sticker_obj = None
     if os.path.exists(sticker_path):
+        sticker_size = 0.30 if lang == "zh" else 0.27
         sticker_obj = builders.create_sticker_plane(
-            "Shot03_HolidaySticker", sticker_path, size=0.26, collection=fx_col
+            "Shot03_HolidaySticker", sticker_path, size=sticker_size, collection=fx_col
         )
         sticker_obj.parent = front_card["frame"]
         sticker_obj.location = (

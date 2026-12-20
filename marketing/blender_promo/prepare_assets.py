@@ -220,7 +220,7 @@ def draw_polaroid_back(lang: str, out_path: str) -> None:
     amber = (184, 116, 42, 255)  # subtle amber accent
 
     if lang == "zh":
-        stamp = "2026年10月27日  17:18"
+        stamp = "2026年2月17日  17:18"
         lines = [
             "Fujifilm X100VI",
             "FUJINON 23mm f/2.0",
@@ -232,7 +232,7 @@ def draw_polaroid_back(lang: str, out_path: str) -> None:
         filename = "DSCF4812.JPG"
         locate = "在相册中显示"
     else:
-        stamp = "Oct 27, 2026  17:18"
+        stamp = "Dec 25, 2026  17:18"
         lines = [
             "Fujifilm X100VI",
             "FUJINON 23mm f/2.0",

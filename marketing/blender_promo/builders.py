@@ -367,7 +367,19 @@ def create_polaroid_card(
     root.empty_display_size = 0.1
     link_obj(root, collection)
 
-    # 1. Inner Photo Plane (slightly above frame front face)
+    # 1. Inner Photo Plane (slightly above frame front face) with auto square cover-crop UVs
+    photo_mat, hsv_node = create_photo_material(f"{name}_PhotoMat", img_path)
+    img = load_image_cached(img_path)
+    iw, ih = img.size[0], img.size[1]
+    u0, u1, v0_uv, v1_uv = 0.0, 1.0, 0.0, 1.0
+    if iw > 0 and ih > 0:
+        if iw > ih:
+            margin = (1.0 - ih / float(iw)) * 0.5
+            u0, u1 = margin, 1.0 - margin
+        elif ih > iw:
+            margin = (1.0 - iw / float(ih)) * 0.5
+            v0_uv, v1_uv = margin, 1.0 - margin
+
     p_mesh = bpy.data.meshes.new(f"{name}_PhotoMesh")
     bm = bmesh.new()
     hs = photo_size * 0.5
@@ -377,7 +389,7 @@ def create_polaroid_card(
     v3 = bm.verts.new((-hs, hs, 0.0024))
     face = bm.faces.new((v0, v1, v2, v3))
     uv_layer = bm.loops.layers.uv.new("UVMap")
-    for loop, uv in zip(face.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
+    for loop, uv in zip(face.loops, [(u0, v0_uv), (u1, v0_uv), (u1, v1_uv), (u0, v1_uv)]):
         loop[uv_layer].uv = uv
     bm.to_mesh(p_mesh)
     bm.free()
@@ -385,8 +397,6 @@ def create_polaroid_card(
     photo_obj = bpy.data.objects.new(f"{name}_Photo", p_mesh)
     photo_obj.parent = root
     link_obj(photo_obj, collection)
-
-    photo_mat, hsv_node = create_photo_material(f"{name}_PhotoMat", img_path)
     photo_obj.data.materials.append(photo_mat)
 
     # 2. Outer Polaroid Paper Frame (0.002m thickness, asymmetric bottom chin, rounded bevel)
@@ -491,14 +501,22 @@ def create_sticker_plane(
     size: float,
     collection,
 ):
-    """Create a transparent PNG holiday sticker plane (with gentle warm self-illumination)."""
+    """Create a transparent PNG holiday sticker plane preserving natural aspect ratio."""
+    img = load_image_cached(img_path)
+    iw, ih = img.size[0], img.size[1]
+    if iw > 0 and ih > 0:
+        scale_max = max(iw, ih)
+        hw = size * 0.5 * (iw / scale_max)
+        hh = size * 0.5 * (ih / scale_max)
+    else:
+        hw = hh = size * 0.5
+
     mesh = bpy.data.meshes.new(f"{name}_Mesh")
     bm = bmesh.new()
-    hs = size * 0.5
-    v0 = bm.verts.new((-hs, -hs, 0.0))
-    v1 = bm.verts.new((hs, -hs, 0.0))
-    v2 = bm.verts.new((hs, hs, 0.0))
-    v3 = bm.verts.new((-hs, hs, 0.0))
+    v0 = bm.verts.new((-hw, -hh, 0.0))
+    v1 = bm.verts.new((hw, -hh, 0.0))
+    v2 = bm.verts.new((hw, hh, 0.0))
+    v3 = bm.verts.new((-hw, hh, 0.0))
     face = bm.faces.new((v0, v1, v2, v3))
     uv_layer = bm.loops.layers.uv.new("UVMap")
     for loop, uv in zip(face.loops, [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]):
@@ -518,7 +536,7 @@ def create_sticker_plane(
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tex = nt.nodes.new("ShaderNodeTexImage")
-    tex.image = load_image_cached(img_path)
+    tex.image = img
 
     bsdf.inputs["Roughness"].default_value = 0.45
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])

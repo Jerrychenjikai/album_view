@@ -142,7 +142,7 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
         r.keyframe_insert("location", frame=t_gather_end)
         r.keyframe_insert("rotation_euler", frame=t_gather_end)
         builders.apply_ios_curve(r, "location", frame_range=(t_gather_start, t_gather_end))
-        r.keyframe_insert("location", frame=2520)
+        r.keyframe_insert("location", frame=2315)
 
     # -----------------------------------------------------------------------
     # 2. Build ONLY the 4 Curated Tactile Share Canvases (Wood Desk, Pinboard, Album, Polaroid)

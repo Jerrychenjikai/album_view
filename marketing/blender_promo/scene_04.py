@@ -1,11 +1,11 @@
 """Shot 04 (Frames 1440 - 2040 | 10.0s = 20 beats @ 120 BPM): Shuffle -> Curved Fan -> 180° EXIF Flip.
 
-- 1440 - 1485: Breathing glide in to Hero Batch 5.
-- 1485 - 1665 (3.0s dwell!): 3 tactile iOS cover shuffles + warm-haloed "轻滑，翻阅每一叠时光".
-- 1665 - 1845 (3.0s visual breath): 7 upright Polaroids fan into a concave gallery arc with
-  30° oblique shallow-DOF (f/1.8) orbit.
-- 1845 - 2040 (3.25s dwell!): Hero card drifts forward & flips 180° around world Z revealing
-  the crisp LightTable EXIF back, accompanied by warm-haloed "翻开背面 / 铭记每一次快门与坐标".
+- 1440 - 1620 (3.0s = 6 beats): 3 tactile iOS cover shuffles + warm-haloed "轻滑，翻阅每一叠时光".
+- 1620 - 1755 (2.25s visual breath): 7 upright Polaroids fan into a concave gallery arc with
+  shallow-DOF (f/1.8) oblique orbit.
+- 1755 - 2040 (4.75s generous dwell!): Hero card drifts forward & flips 180° around world Z revealing
+  the crisp LightTable EXIF back, accompanied by extended warm-haloed "翻开背面 / Flip it over"
+  (4.30s total span, +61% longer than before!).
 """
 
 from __future__ import annotations
@@ -52,14 +52,14 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         (960, 16.0),
         (1050, 5.6),
         (1440, 4.0),
-        (1665, 3.2),
-        (1720, 1.8),
+        (1620, 3.2),
+        (1675, 1.8),
         (2040, 1.8),
     ]:
         cam.data.dof.aperture_fstop = fstop
         cam.data.dof.keyframe_insert("aperture_fstop", frame=f)
 
-    # 3. Beat 4A (1440 - 1665): Tactile iOS Cover Shuffle (3 Cycles, Beat-Aligned)
+    # 3. Beat 4A (1440 - 1620): Tactile iOS Cover Shuffle (3 Cycles, Beat-Aligned)
     order = list(range(len(cards)))
     for c in cards:
         r = c["root"]
@@ -67,7 +67,7 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         r.keyframe_insert("rotation_euler", frame=1440)
         r.keyframe_insert("scale", frame=1440)
 
-    shuffle_starts = [1485, 1540, 1595]  # 3 crisp shuffles with breathing room
+    shuffle_starts = [1470, 1515, 1560]  # 3 crisp shuffles with clean breathing room
     toe_in = math.radians(6.0 if bx < 0 else -6.0)
 
     for s_start in shuffle_starts:
@@ -83,26 +83,26 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
 
         fr.location = (bx - 0.88, by + 0.08, base_z + 0.22)
         fr.rotation_euler = (math.radians(90.0), math.radians(14.0), toe_in + math.radians(8.0))
-        fr.keyframe_insert("location", frame=s_start + 16)
-        fr.keyframe_insert("rotation_euler", frame=s_start + 16)
+        fr.keyframe_insert("location", frame=s_start + 14)
+        fr.keyframe_insert("rotation_euler", frame=s_start + 14)
 
         back_slot = len(cards) - 1
         fr.location = (bx + 0.02, by + back_slot * 0.028, base_z)
         fr.rotation_euler = (math.radians(90.0), frot0[1], toe_in)
-        fr.keyframe_insert("location", frame=s_start + 38)
-        fr.keyframe_insert("rotation_euler", frame=s_start + 38)
-        builders.apply_ios_curve(fr, "location", p1=(0.18, 0.92), p2=(0.28, 1.0), frame_range=(s_start + 16, s_start + 38))
+        fr.keyframe_insert("location", frame=s_start + 34)
+        fr.keyframe_insert("rotation_euler", frame=s_start + 34)
+        builders.apply_ios_curve(fr, "location", p1=(0.18, 0.92), p2=(0.28, 1.0), frame_range=(s_start + 14, s_start + 34))
 
         for new_slot, c_idx in enumerate(order[:-1]):
             cr = cards[c_idx]["root"]
             cr.keyframe_insert("location", frame=s_start + 4)
             cr.location = (bx + (new_slot - 3) * 0.012, by + new_slot * 0.028, base_z)
-            cr.keyframe_insert("location", frame=s_start + 28)
-            builders.apply_ios_curve(cr, "location", p1=(0.18, 0.94), p2=(0.28, 1.0), frame_range=(s_start + 4, s_start + 28))
+            cr.keyframe_insert("location", frame=s_start + 26)
+            builders.apply_ios_curve(cr, "location", p1=(0.18, 0.94), p2=(0.28, 1.0), frame_range=(s_start + 4, s_start + 26))
 
-    # 4. Beat 4B (1665 - 1845): Curved Gallery Fan Expansion + Shallow DOF Orbit
-    t_fan_start = 1665
-    t_fan_end = 1728
+    # 4. Beat 4B (1620 - 1755): Curved Gallery Fan Expansion + Shallow DOF Orbit
+    t_fan_start = 1620
+    t_fan_end = 1675
 
     slot_offsets = [0, -1, 1, -2, 2, -3, 3]
     fan_positions: dict[int, tuple[float, float, float, tuple[float, float, float]]] = {}
@@ -132,11 +132,11 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         builders.apply_ios_curve(cr, "location", p1=(0.18, 0.94), p2=(0.28, 1.0), frame_range=(t_fan_start, t_fan_end))
         builders.apply_ios_curve(cr, "rotation_euler", p1=(0.18, 0.94), p2=(0.28, 1.0), frame_range=(t_fan_start, t_fan_end))
 
-        cr.keyframe_insert("location", frame=1845)
-        cr.keyframe_insert("rotation_euler", frame=1845)
+        cr.keyframe_insert("location", frame=1755)
+        cr.keyframe_insert("rotation_euler", frame=1755)
         fan_positions[c_idx] = (tx, ty, tz, rot)
 
-    # 5. Beat 4C (1845 - 2040): Hero Card Drifts Closer & Flips 180° to EXIF Back!
+    # 5. Beat 4C (1755 - 2040): Hero Card Drifts Closer & Flips 180° to EXIF Back!
     hr = hero_card["root"]
     hx, hy, hz, _ = fan_positions[hero_card_idx]
 
@@ -146,17 +146,17 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         cr = cards[c_idx]["root"]
         fx, fy, fz, _ = fan_positions[c_idx]
         cr.location = (fx + (0.35 if fx >= bx else -0.45), fy + 1.4, fz - 0.05)
-        cr.keyframe_insert("location", frame=1910)
-        builders.apply_ios_curve(cr, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1845, 1910))
+        cr.keyframe_insert("location", frame=1815)
+        builders.apply_ios_curve(cr, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1815))
         cr.keyframe_insert("location", frame=2040)
 
     flip_loc = (bx + 0.56, by - 1.05, base_z + 0.44)
     hr.location = flip_loc
     hr.rotation_euler = (math.radians(90.0), 0.0, math.radians(180.0))
-    hr.keyframe_insert("location", frame=1910)
-    hr.keyframe_insert("rotation_euler", frame=1910)
-    builders.apply_ios_curve(hr, "location", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(1845, 1910))
-    builders.apply_ios_curve(hr, "rotation_euler", p1=(0.22, 0.96), p2=(0.32, 1.0), frame_range=(1845, 1910))
+    hr.keyframe_insert("location", frame=1815)
+    hr.keyframe_insert("rotation_euler", frame=1815)
+    builders.apply_ios_curve(hr, "location", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(1755, 1815))
+    builders.apply_ios_curve(hr, "rotation_euler", p1=(0.22, 0.96), p2=(0.32, 1.0), frame_range=(1755, 1815))
 
     hr.location = (flip_loc[0], flip_loc[1] - 0.04, flip_loc[2] + 0.02)
     hr.rotation_euler = (math.radians(90.0), math.radians(-1.2), math.radians(177.0))
@@ -168,52 +168,52 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
     focus_empty.keyframe_insert("location", frame=t_fan_start)
     focus_empty.location = (hx, hy, hz)
     focus_empty.keyframe_insert("location", frame=t_fan_end)
-    focus_empty.keyframe_insert("location", frame=1845)
+    focus_empty.keyframe_insert("location", frame=1755)
     focus_empty.location = flip_loc
-    focus_empty.keyframe_insert("location", frame=1910)
+    focus_empty.keyframe_insert("location", frame=1815)
     focus_empty.keyframe_insert("location", frame=2040)
 
     # 6. Camera Choreography (1440 -> 2040)
     cam.location = (bx + 0.72, by - 4.35, base_z + 0.45)
     cam.rotation_euler = (math.radians(87.0), 0.0, math.radians(4.0))
     cam.data.lens = 42.0
-    cam.keyframe_insert("location", frame=1495)
-    cam.keyframe_insert("rotation_euler", frame=1495)
-    cam.data.keyframe_insert("lens", frame=1495)
-    builders.apply_ios_curve(cam, "location", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1495))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1495))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1495))
+    cam.keyframe_insert("location", frame=1482)
+    cam.keyframe_insert("rotation_euler", frame=1482)
+    cam.data.keyframe_insert("lens", frame=1482)
+    builders.apply_ios_curve(cam, "location", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
+    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
+    builders.apply_ios_curve(cam.data, "lens", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
 
     cam.location = (bx + 0.62, by - 4.15, base_z + 0.42)
     cam.rotation_euler = (math.radians(87.5), 0.0, math.radians(3.0))
-    cam.keyframe_insert("location", frame=1665)
-    cam.keyframe_insert("rotation_euler", frame=1665)
-    cam.data.keyframe_insert("lens", frame=1665)
+    cam.keyframe_insert("location", frame=1620)
+    cam.keyframe_insert("rotation_euler", frame=1620)
+    cam.data.keyframe_insert("lens", frame=1620)
 
     cam.location = (bx - 1.85, by - 4.15, base_z + 0.56)
     cam.rotation_euler = (math.radians(86.0), 0.0, math.radians(-26.0))
     cam.data.lens = 46.0
-    cam.keyframe_insert("location", frame=1750)
-    cam.keyframe_insert("rotation_euler", frame=1750)
-    cam.data.keyframe_insert("lens", frame=1750)
-    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1665, 1750))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1665, 1750))
+    cam.keyframe_insert("location", frame=1695)
+    cam.keyframe_insert("rotation_euler", frame=1695)
+    cam.data.keyframe_insert("lens", frame=1695)
+    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
+    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
 
     cam.location = (bx - 1.45, by - 4.20, base_z + 0.52)
     cam.rotation_euler = (math.radians(86.5), 0.0, math.radians(-20.0))
-    cam.keyframe_insert("location", frame=1845)
-    cam.keyframe_insert("rotation_euler", frame=1845)
-    cam.data.keyframe_insert("lens", frame=1845)
+    cam.keyframe_insert("location", frame=1755)
+    cam.keyframe_insert("rotation_euler", frame=1755)
+    cam.data.keyframe_insert("lens", frame=1755)
 
     cam.location = (bx - 0.15, by - 5.10, base_z + 0.44)
     cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
     cam.data.lens = 45.0
-    cam.keyframe_insert("location", frame=1915)
-    cam.keyframe_insert("rotation_euler", frame=1915)
-    cam.data.keyframe_insert("lens", frame=1915)
-    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1845, 1915))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1845, 1915))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1845, 1915))
+    cam.keyframe_insert("location", frame=1820)
+    cam.keyframe_insert("rotation_euler", frame=1820)
+    cam.data.keyframe_insert("lens", frame=1820)
+    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+    builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
 
     cam.location = (bx - 0.15, by - 4.85, base_z + 0.44)
     cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
@@ -225,18 +225,18 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
     key_l.energy = 620.0
     key_l.keyframe_insert("energy", frame=1440)
     key_l.energy = 320.0
-    key_l.keyframe_insert("energy", frame=1665)
+    key_l.keyframe_insert("energy", frame=1620)
     key_l.energy = 260.0
-    key_l.keyframe_insert("energy", frame=1915)
+    key_l.keyframe_insert("energy", frame=1820)
     key_l.keyframe_insert("energy", frame=2040)
 
     key_obj.location = (bx - 0.8, by - 4.0, 3.8)
-    key_obj.keyframe_insert("location", frame=1665)
+    key_obj.keyframe_insert("location", frame=1620)
     key_obj.location = (bx + 0.5, by - 4.6, 3.2)
-    key_obj.keyframe_insert("location", frame=1915)
+    key_obj.keyframe_insert("location", frame=1820)
     key_obj.keyframe_insert("location", frame=2040)
 
-    # 7. Shot 04 Upright 3D Copy (Generous Dwell + Warm Blooming Halos!)
+    # 7. Shot 04 Upright 3D Copy (Generous Dwell + Extended Beat 4C + Warm Blooming Halos!)
     swipe_obj, swipe_fac = builders.create_3d_text(
         name="Shot04_SwipeText",
         text=copy["shot04_swipe"],
@@ -250,14 +250,14 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         align_x="LEFT",
     )
     builders.attach_text_reveal_aura(
-        swipe_obj, text_col, width=2.2, height=0.85, start_f=1480, end_f=1660,
+        swipe_obj, text_col, width=2.2, height=0.85, start_f=1465, end_f=1615,
         warm=True, peak=0.58, hold=0.28, local_offset=(0.72, 0.0, -0.06),
     )
-    for f, val in [(0, 0.0), (1480, 0.0), (1502, 1.0), (1638, 1.0), (1660, 0.0)]:
+    for f, val in [(0, 0.0), (1465, 0.0), (1485, 1.0), (1595, 1.0), (1615, 0.0)]:
         swipe_fac.default_value = val
         swipe_fac.keyframe_insert("default_value", frame=f)
 
-    # Beat 4C: 2.5s crisp reading dwell (1880 -> 2032) + warm radial halo behind title!
+    # Beat 4C: Extended 4.30s dwell (1778 -> 2036, +61% total / +90% full-opacity!) + warm halo
     flip_t_obj, flip_t_fac = builders.create_3d_text(
         name="Shot04_FlipTitle",
         text=copy["shot04_title"],
@@ -283,12 +283,12 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         align_x="RIGHT",
     )
     builders.attach_text_reveal_aura(
-        flip_t_obj, text_col, width=2.4, height=1.2, start_f=1875, end_f=2035,
+        flip_t_obj, text_col, width=2.4, height=1.2, start_f=1778, end_f=2036,
         warm=True, peak=0.58, hold=0.28, local_offset=(-0.62, -0.14, -0.08),
     )
 
-    for fac, start_f in ((flip_t_fac, 1875), (flip_s_fac, 1890)):
-        for f, val in [(0, 0.0), (start_f, 0.0), (start_f + 22, 1.0), (2012, 1.0), (2035, 0.0)]:
+    for fac, start_f in ((flip_t_fac, 1778), (flip_s_fac, 1790)):
+        for f, val in [(0, 0.0), (start_f, 0.0), (start_f + 20, 1.0), (2016, 1.0), (2036, 0.0)]:
             fac.default_value = val
             fac.keyframe_insert("default_value", frame=f)
 

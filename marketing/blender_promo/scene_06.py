@@ -38,13 +38,32 @@ def build_shot_06(
 
     icon_front = collage_cards[1]
     icon_back = collage_cards[0]
-    icon_ids = {icon_front["root"].name, icon_back["root"].name}
+    third_card = collage_cards[2]
+    collage_ids = {c["root"].name for c in collage_cards}
 
     text_col = builders.get_or_create_collection("TextOverlays")
     end_col = builders.get_or_create_collection("Shot06_Ending")
 
+    def _hide_card_instantly(card: dict, frame_hide: int) -> None:
+        """Hide a card cleanly on a single frame without any distracting slide-out."""
+        for obj in (card["photo"], card["frame"], card.get("back")):
+            if obj is None:
+                continue
+            obj.hide_render = False
+            obj.hide_viewport = False
+            obj.keyframe_insert("hide_render", frame=frame_hide - 1)
+            obj.keyframe_insert("hide_viewport", frame=frame_hide - 1)
+            obj.hide_render = True
+            obj.hide_viewport = True
+            obj.keyframe_insert("hide_render", frame=frame_hide)
+            obj.keyframe_insert("hide_viewport", frame=frame_hide)
+            builders.set_keyframe_interpolation(obj, "hide_render", interpolation="CONSTANT")
+            builders.set_keyframe_interpolation(obj, "hide_viewport", interpolation="CONSTANT")
+
     # -----------------------------------------------------------------------
-    # 1. Fade Out Share Canvas & All Background Timeline Elements into Pure #1A1612
+    # 1. Silently Vanish Desk, Timeline & All Background Cards Behind the Opaque
+    #    Shot 05 Backdrop Scrim (2310..2320, while scrim opacity is 100%!)
+    #    Zero distracting background motion when Shot 05 transitions to Shot 06.
     # -----------------------------------------------------------------------
     last_fac = shot05_state["last_style_fac"]
     last_fac.default_value = 1.0
@@ -55,9 +74,22 @@ def build_shot_06(
     if table["desk_val_input"] is not None:
         dv = table["desk_val_input"]
         dv.default_value = 1.0
-        dv.keyframe_insert("default_value", frame=2528)
+        dv.keyframe_insert("default_value", frame=2310)
         dv.default_value = 0.0
-        dv.keyframe_insert("default_value", frame=2600)
+        dv.keyframe_insert("default_value", frame=2320)
+
+    desk_obj = table.get("desk")
+    if desk_obj is not None:
+        desk_obj.hide_render = False
+        desk_obj.hide_viewport = False
+        desk_obj.keyframe_insert("hide_render", frame=2315)
+        desk_obj.keyframe_insert("hide_viewport", frame=2315)
+        desk_obj.hide_render = True
+        desk_obj.hide_viewport = True
+        desk_obj.keyframe_insert("hide_render", frame=2316)
+        desk_obj.keyframe_insert("hide_viewport", frame=2316)
+        builders.set_keyframe_interpolation(desk_obj, "hide_render", interpolation="CONSTANT")
+        builders.set_keyframe_interpolation(desk_obj, "hide_viewport", interpolation="CONSTANT")
 
     for fac in [
         table["amber_fac"],
@@ -67,21 +99,14 @@ def build_shot_06(
         *table["date_facs"],
     ]:
         fac.default_value = 1.0
-        fac.keyframe_insert("default_value", frame=2526)
+        fac.keyframe_insert("default_value", frame=2310)
         fac.default_value = 0.0
-        fac.keyframe_insert("default_value", frame=2592)
+        fac.keyframe_insert("default_value", frame=2320)
 
     for card in all_cards:
-        r = card["root"]
-        if r.name in icon_ids:
+        if card["root"].name in collage_ids:
             continue
-        r.keyframe_insert("location", frame=2524)
-        r.keyframe_insert("scale", frame=2524)
-        r.location.z = -3.0
-        r.scale = (0.001, 0.001, 0.001)
-        r.keyframe_insert("location", frame=2584)
-        r.keyframe_insert("scale", frame=2584)
-        builders.apply_ios_curve(r, "location", frame_range=(2524, 2584))
+        _hide_card_instantly(card, frame_hide=2316)
 
     # -----------------------------------------------------------------------
     # 2. Align Top 2 Polaroids Pixel-Accurately to assets/icon/app_icon.png
@@ -126,6 +151,23 @@ def build_shot_06(
     builders.apply_ios_curve(br, "location", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2620))
     builders.apply_ios_curve(br, "rotation_euler", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2620))
     builders.apply_ios_curve(br, "scale", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2620))
+
+    # 3rd foreground collage card glides behind icon_front & icon_back until 100% occluded, then vanishes!
+    tr = third_card["root"]
+    tr.keyframe_insert("location", frame=2520)
+    tr.keyframe_insert("rotation_euler", frame=2520)
+    tr.keyframe_insert("scale", frame=2520)
+
+    tr.location = (0.006 * ratio, icon_y + 0.060, icon_z + 0.038 * ratio)
+    tr.rotation_euler = (math.radians(90.0), math.radians(-4.5), 0.0)
+    tr.scale = (icon_card_scale * 0.84, icon_card_scale * 0.84, 1.0)
+    tr.keyframe_insert("location", frame=2592)
+    tr.keyframe_insert("rotation_euler", frame=2592)
+    tr.keyframe_insert("scale", frame=2592)
+    builders.apply_ios_curve(tr, "location", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2592))
+    builders.apply_ios_curve(tr, "rotation_euler", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2592))
+    builders.apply_ios_curve(tr, "scale", p1=(0.20, 0.90), p2=(0.30, 1.0), frame_range=(2520, 2592))
+    _hide_card_instantly(third_card, frame_hide=2593)
 
     # Dissolve inner photo cores smoothly into deep espresso matte (2585 -> 2635)
     for card in (icon_front, icon_back):

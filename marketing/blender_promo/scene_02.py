@@ -96,25 +96,27 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
         rim_l.keyframe_insert("energy", frame=f)
 
     # -----------------------------------------------------------------------
-    # 3. Animate All 42 Cards: Organic, Irregular Standing Batches Along +Y
+    # 3. Animate All Cards: Organic, Irregular Standing Batches Along +Y
+    #    Automatically distributes extra cards when >42 photos are placed in photos/
     # -----------------------------------------------------------------------
     rng = random.Random(42)
     batch_specs = [
-        (0, 0.30, -1.80, 5),  # Batch 0: Oct 24
-        (1, 0.22, 2.25, 6),   # Batch 1: Oct 25 morning
-        (1, 0.72, -1.35, 5),  # Batch 2: Oct 25 evening
-        # Day 2 (Oct 26): empty day!
-        (3, 0.28, -2.25, 7),  # Batch 3: Oct 27 morning
-        (3, 0.78, 2.05, 5),   # Batch 4: Oct 27 evening
-        (4, 0.48, -1.55, 7),  # Batch 5: Oct 28 afternoon (HERO BATCH for Shot 03-06!)
-        # Day 5 (Oct 29): empty day!
-        (6, 0.25, 2.35, 4),   # Batch 6: Oct 30 morning
-        (7, 0.55, -1.85, 3),  # Batch 7: Oct 31 afternoon
+        (0, 0.30, -1.80, 5),  # Batch 0: Day 0
+        (1, 0.22, 2.25, 6),   # Batch 1: Day 1 morning
+        (1, 0.72, -1.35, 5),  # Batch 2: Day 1 evening
+        # Day 2: empty day!
+        (3, 0.28, -2.25, 7),  # Batch 3: Day 3 morning
+        (3, 0.78, 2.05, 5),   # Batch 4: Day 3 evening
+        (4, 0.48, -1.55, 7),  # Batch 5: Day 4 afternoon (HERO BATCH = Holiday Day!)
+        # Day 5: empty day!
+        (6, 0.25, 2.35, 4),   # Batch 6: Day 6 morning
+        (7, 0.55, -1.85, 3),  # Batch 7: Day 7 afternoon
     ]
     day_span = table["day_span"]
 
     card_targets: list[tuple[int, float, float, int]] = []
     batches: list[dict] = []
+    batch_counts: list[int] = []
     for b_idx, (d_idx, frac, bx, count) in enumerate(batch_specs):
         by = day_starts[d_idx] + frac * day_span
         batches.append({
@@ -124,18 +126,31 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
             "by": by,
             "cards": [],
         })
+        batch_counts.append(count)
         for s_idx in range(count):
             card_targets.append((b_idx, bx, by, s_idx))
 
+    # If user added >42 photos, distribute extra cards round-robin across non-hero batches
+    # (Hero Batch 5 stays at 7 cards so Shot 04's 7-card curved fan always fits cleanly!)
+    non_hero_batches = [b["id"] for b in batches if b["id"] != 5]
+    extra_idx = 0
+    while len(card_targets) < len(cards):
+        b_id = non_hero_batches[extra_idx % len(non_hero_batches)]
+        s_idx = batch_counts[b_id]
+        batch_counts[b_id] += 1
+        card_targets.append((b_id, batches[b_id]["bx"], batches[b_id]["by"], s_idx))
+        extra_idx += 1
+
     polaroid_target_scale = 1.62
     standing_root_z = 0.71
+    stagger_step = 37.0 / max(1, len(cards) - 1)
 
     for i, card in enumerate(cards):
         root = card["root"]
         frame_obj = card["frame"]
         hsv = card["hsv"]
 
-        t_launch = 422 + int(i * 0.9)
+        t_launch = 422 + int(round(i * stagger_step))
         t_apex = t_launch + 42
         t_land = t_launch + 96  # last card settles around Frame 555
 
@@ -152,7 +167,7 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
             frame_obj, data_path_substr="scale", frame=t_launch + 6, interpolation="BACK", easing="EASE_OUT"
         )
 
-        b_idx, bx, by, stack_idx = card_targets[i % len(card_targets)]
+        b_idx, bx, by, stack_idx = card_targets[i]
         sx, sy, sz = card["grid_loc"]
 
         tx = bx + rng.uniform(-0.06, 0.06)
