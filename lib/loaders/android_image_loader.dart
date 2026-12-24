@@ -53,5 +53,11 @@ class PlatformImageLoader implements ImageLoader {
   Future<String?> materializeOriginal(MediaAsset asset) => _library.materializeOriginal(asset);
 
   @override
+  Future<bool> isLivePhoto(MediaAsset asset) => _library.isLivePhoto(asset);
+
+  @override
+  Future<String?> materializeLivePhotoVideo(MediaAsset asset) => _library.materializeLivePhotoVideo(asset);
+
+  @override
   Future<void> reveal(MediaAsset asset) => _library.reveal(asset);
 }

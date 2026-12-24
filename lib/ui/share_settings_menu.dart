@@ -4,19 +4,38 @@ import '../l10n/app_localizations.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
 
-/// Top-bar dropdown menu for configuring Polaroid caption font, language, and
-/// date format in the share/export sheet.
+/// Per-photo Live Photo export settings displayed in `ShareSettingsMenu`.
+class ShareLivePhotoOption {
+  final String assetId;
+  /// 1-based selection index (1, 2, or 3) matching the thumbnail strip badge.
+  final int order;
+  final bool enabled;
+  final bool includeAudio;
+
+  const ShareLivePhotoOption({
+    required this.assetId,
+    required this.order,
+    required this.enabled,
+    required this.includeAudio,
+  });
+}
+
+/// Top-bar dropdown menu for configuring Polaroid caption font, language,
+/// date format, and per-photo Live Photo options in the share/export sheet.
 class ShareSettingsMenu extends StatelessWidget {
   final ShareCaptionFont captionFont;
   final String captionLanguage;
   final ShareDateFormat dateFormat;
   final bool showCity;
   final bool showHolidayStickers;
+  final List<ShareLivePhotoOption> livePhotoOptions;
   final ValueChanged<ShareCaptionFont> onCaptionFontChanged;
   final ValueChanged<String> onCaptionLanguageChanged;
   final ValueChanged<ShareDateFormat> onDateFormatChanged;
   final ValueChanged<bool> onShowCityChanged;
   final ValueChanged<bool> onShowHolidayStickersChanged;
+  final void Function(String assetId, bool enabled) onLivePhotoEnabledChanged;
+  final void Function(String assetId, bool includeAudio) onLivePhotoAudioChanged;
 
   const ShareSettingsMenu({
     super.key,
@@ -25,11 +44,14 @@ class ShareSettingsMenu extends StatelessWidget {
     required this.dateFormat,
     required this.showCity,
     required this.showHolidayStickers,
+    this.livePhotoOptions = const [],
     required this.onCaptionFontChanged,
     required this.onCaptionLanguageChanged,
     required this.onDateFormatChanged,
     required this.onShowCityChanged,
     required this.onShowHolidayStickersChanged,
+    required this.onLivePhotoEnabledChanged,
+    required this.onLivePhotoAudioChanged,
   });
 
   static final DateTime _sampleDate = DateTime(2024, 6, 2);
@@ -216,6 +238,56 @@ class ShareSettingsMenu extends StatelessWidget {
             style: const TextStyle(color: DeskColors.paper, fontSize: 13),
           ),
         ),
+        if (livePhotoOptions.isNotEmpty) ...[
+          const Divider(height: 8, thickness: 1, color: DeskColors.line),
+          SubmenuButton(
+            menuStyle: menuStyle,
+            style: itemStyle,
+            menuChildren: [
+              for (var i = 0; i < livePhotoOptions.length; i++) ...[
+                if (i > 0) const Divider(height: 8, thickness: 1, color: DeskColors.line),
+                _sectionHeader(l10n.shareLivePhotoItem(livePhotoOptions[i].order)),
+                CheckboxMenuButton(
+                  value: livePhotoOptions[i].enabled,
+                  closeOnActivate: false,
+                  style: itemStyle,
+                  onChanged: (value) => onLivePhotoEnabledChanged(
+                    livePhotoOptions[i].assetId,
+                    value ?? !livePhotoOptions[i].enabled,
+                  ),
+                  child: Text(
+                    l10n.shareLiveIncludeMotion,
+                    style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+                  ),
+                ),
+                CheckboxMenuButton(
+                  value: livePhotoOptions[i].includeAudio,
+                  closeOnActivate: false,
+                  style: itemStyle,
+                  onChanged: livePhotoOptions[i].enabled
+                      ? (value) => onLivePhotoAudioChanged(
+                            livePhotoOptions[i].assetId,
+                            value ?? !livePhotoOptions[i].includeAudio,
+                          )
+                      : null,
+                  child: Text(
+                    l10n.shareLiveIncludeAudio,
+                    style: TextStyle(
+                      color: livePhotoOptions[i].enabled
+                          ? DeskColors.paper
+                          : DeskColors.muted.withValues(alpha: 0.45),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+            child: Text(
+              l10n.shareAsLivePhoto,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
+          ),
+        ],
       ],
       builder: (context, controller, _) {
         return TextButton(

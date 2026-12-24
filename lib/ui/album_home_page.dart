@@ -154,17 +154,21 @@ class _AlbumHomePageState extends State<AlbumHomePage> {
                         ? AppLocalizations.of(context).locateInAlbum
                         : AppLocalizations.of(context).locateInFolder,
                     resolveOriginal: controller.loader.materializeOriginal,
+                    checkLivePhoto: _onPhone ? controller.loader.isLivePhoto : null,
+                    resolveLivePhotoVideo: _onPhone ? controller.loader.materializeLivePhotoVideo : null,
                     onReveal: _revealAsset,
                     onFocusPage: controller.prioritizeThumbs,
                   ),
                 ),
-              if (_shareBatch != null)
+              if (_onPhone && _shareBatch != null)
                 Positioned.fill(
                   child: ShareSheet(
                     items: _shareItems(),
                     originGlobal: _shareOrigin,
                     onNeedThumbs: controller.prioritizeThumbs,
                     resolveOriginal: controller.loader.materializeOriginal,
+                    checkLivePhoto: controller.loader.isLivePhoto,
+                    resolveLivePhotoVideo: controller.loader.materializeLivePhotoVideo,
                     onClose: () => setState(() {
                       _shareBatch = null;
                       _shareOrigin = null;

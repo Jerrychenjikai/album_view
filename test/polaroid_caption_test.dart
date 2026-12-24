@@ -6,6 +6,7 @@ import 'package:album_viewer/share/share_card.dart';
 import 'package:album_viewer/timeline/time_resolution.dart';
 import 'package:album_viewer/ui/batch_preview.dart';
 import 'package:album_viewer/ui/share_sheet.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -200,7 +201,10 @@ void main() {
       });
     });
 
-    testWidgets('ShareSheet settings dropdown exposes Font submenu with default and all three custom fonts', (tester) async {
+    testWidgets(
+      'ShareSheet settings dropdown exposes Font submenu with default and all three custom fonts',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
       final items = [
         MediaAsset(
           id: 'share-photo-1',
@@ -326,7 +330,10 @@ void main() {
       );
     });
 
-    testWidgets('ShareSheet settings exposes Language and Date Format with English-only Order and Show Year checkbox', (tester) async {
+    testWidgets(
+      'ShareSheet settings exposes Language and Date Format with English-only Order and Show Year checkbox',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
       final items = [
         MediaAsset(
           id: 'share-photo-lang',
@@ -437,7 +444,10 @@ void main() {
       });
     });
 
-    testWidgets('ShareSheet settings exposes Show City and Show Holiday Stickers checkboxes', (tester) async {
+    testWidgets(
+      'ShareSheet settings exposes Show City and Show Holiday Stickers checkboxes',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+      (tester) async {
       final items = [
         MediaAsset(
           id: 'xmas-photo',
@@ -468,6 +478,8 @@ void main() {
 
       expect(find.text('显示城市'), findsOneWidget);
       expect(find.text('显示节日贴纸'), findsOneWidget);
+      // No Live Photos selected -> Live Photo submenu is hidden.
+      expect(find.text('分享为实况照片'), findsNothing);
 
       final cityBox = find.ancestor(of: find.text('显示城市'), matching: find.byType(CheckboxMenuButton));
       final stickerBox = find.ancestor(of: find.text('显示节日贴纸'), matching: find.byType(CheckboxMenuButton));

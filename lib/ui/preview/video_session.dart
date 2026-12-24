@@ -14,6 +14,7 @@ import '../video_playback.dart';
 /// resumes from the last paused position until [clear] is called on exit.
 class VideoSession extends ChangeNotifier {
   final Future<String?> Function(MediaAsset asset)? resolveOriginal;
+  final Future<String?> Function(MediaAsset asset)? resolveLivePhotoVideo;
   final VideoPlayback Function() playbackFactory;
 
   VideoPlayback? _playback;
@@ -25,6 +26,7 @@ class VideoSession extends ChangeNotifier {
 
   VideoSession({
     this.resolveOriginal,
+    this.resolveLivePhotoVideo,
     VideoPlayback Function()? playbackFactory,
   }) : playbackFactory = playbackFactory ?? PlatformVideoPlayback.new;
 
@@ -44,16 +46,16 @@ class VideoSession extends ChangeNotifier {
 
   /// Toggles playback: pauses if playing, otherwise resumes from the last
   /// paused position (or starts from 0 if not yet initialized / at end).
-  Future<void> togglePlayPause(MediaAsset asset) async {
+  Future<void> togglePlayPause(MediaAsset asset, {bool isLivePhoto = false}) async {
     if (isPlaying) {
       pause();
     } else {
-      await play(asset);
+      await play(asset, isLivePhoto: isLivePhoto);
     }
   }
 
-  Future<void> play(MediaAsset asset) async {
-    if (_disposed || asset.kind != MediaKind.video) return;
+  Future<void> play(MediaAsset asset, {bool isLivePhoto = false}) async {
+    if (_disposed || (asset.kind != MediaKind.video && !isLivePhoto)) return;
     _wantPlay = true;
 
     final existing = _playback;
@@ -71,7 +73,7 @@ class VideoSession extends ChangeNotifier {
       return;
     }
 
-    await _ensureInitialized(asset);
+    await _ensureInitialized(asset, isLivePhoto: isLivePhoto);
   }
 
   Future<void> seekTo(MediaAsset asset, Duration target) async {
@@ -91,7 +93,7 @@ class VideoSession extends ChangeNotifier {
     await _ensureInitialized(asset);
   }
 
-  Future<void> _ensureInitialized(MediaAsset asset) async {
+  Future<void> _ensureInitialized(MediaAsset asset, {bool isLivePhoto = false}) async {
     _disposePlayerOnly();
     final ticket = ++_ticket;
     final id = asset.id;
@@ -102,7 +104,7 @@ class VideoSession extends ChangeNotifier {
     playback.addListener(_forwardUpdate);
     notifyListeners();
 
-    final path = await _resolvePath(asset);
+    final path = isLivePhoto ? await resolveLivePhotoVideo?.call(asset) : await _resolvePath(asset);
     if (_disposed || ticket != _ticket) {
       if (identical(_playback, playback)) _disposePlayerOnly();
       return;

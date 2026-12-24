@@ -210,12 +210,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap to play/pause    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return';
 
   @override
+  String get previewHintLivePhotoMobile =>
+      'Tap to play Live Photo    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return';
+
+  @override
   String get previewHintVideoMac =>
       'Space to play/pause    Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return';
 
   @override
   String get previewHintVideoPc =>
       'Space to play/pause    Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return';
+
+  @override
+  String get livePhotoBadge => 'LIVE';
 
   @override
   String get videoBadge => 'Video';
@@ -333,6 +340,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get shareShowHolidayStickers => 'Show Holiday Stickers';
+
+  @override
+  String get shareAsLivePhoto => 'Share as Live Photo';
+
+  @override
+  String shareLivePhotoItem(int index) {
+    return 'Photo $index';
+  }
+
+  @override
+  String get shareLiveIncludeMotion => 'Include Live Photo';
+
+  @override
+  String get shareLiveIncludeAudio => 'Include Sound';
 
   @override
   String get emptySystemAlbum =>

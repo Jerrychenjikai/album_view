@@ -151,6 +151,72 @@ void main() {
     }
   });
 
+  test('adding older photos on the left keeps right-side lanes fixed', () {
+    const track = 820.0;
+    final ppd = TimelineMetrics.minPixelsPerDay(track);
+    final initial = List.generate(12, (index) {
+      return _asset('new_$index', DateTime(2024, 6, 15).add(Duration(days: index)));
+    });
+    final expanded = [
+      ...List.generate(10, (index) {
+        return _asset('old_$index', DateTime(2024, 6, 1).add(Duration(days: index)));
+      }),
+      ...initial,
+    ];
+
+    final before = DayTimelineLayout.arrange(
+      assets: initial,
+      trackCrossExtent: track,
+      pixelsPerDay: ppd,
+      topIndex: const {},
+    );
+    final after = DayTimelineLayout.arrange(
+      assets: expanded,
+      trackCrossExtent: track,
+      pixelsPerDay: ppd,
+      topIndex: const {},
+    );
+
+    final afterById = {for (final batch in after) batch.id: batch.lane};
+    for (final batch in before) {
+      expect(afterById[batch.id], batch.lane, reason: '${batch.id} moved lanes after prepending older photos');
+    }
+  });
+
+  test('lane choice is stable for a seed and varies across seeds when multiple lanes fit', () {
+    const track = 820.0;
+    // Sparse photos so every batch has all 3 lanes available.
+    final assets = List.generate(24, (index) {
+      return _asset('s_$index', DateTime(2024, 1, 1).add(Duration(days: index * 10)));
+    });
+
+    final run1 = DayTimelineLayout.arrange(
+      assets: assets,
+      trackCrossExtent: track,
+      pixelsPerDay: 70,
+      topIndex: const {},
+      seed: 12345,
+    );
+    final run2 = DayTimelineLayout.arrange(
+      assets: assets,
+      trackCrossExtent: track,
+      pixelsPerDay: 70,
+      topIndex: const {},
+      seed: 12345,
+    );
+    expect(run1.map((b) => b.lane).toList(), run2.map((b) => b.lane).toList());
+
+    final otherSeed = DayTimelineLayout.arrange(
+      assets: assets,
+      trackCrossExtent: track,
+      pixelsPerDay: 70,
+      topIndex: const {},
+      seed: 67890,
+    );
+    expect(run1.map((b) => b.lane).toList(), isNot(otherSeed.map((b) => b.lane).toList()));
+    expect(run1.map((b) => b.lane).toSet().length, greaterThan(1));
+  });
+
   test('a fresh viewport opens on today, not January 1970', () {
     final viewport = TimelineViewport();
     final today = timeDays(DateTime.now()) * viewport.pixelsPerDay;

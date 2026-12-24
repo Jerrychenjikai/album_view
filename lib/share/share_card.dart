@@ -17,6 +17,8 @@ part 'share_desk.dart';
 part 'share_film.dart';
 part 'share_frames.dart';
 part 'share_gallery.dart';
+part 'share_layout_slots.dart';
+part 'share_live_layers.dart';
 part 'share_polaroid.dart';
 part 'share_print.dart';
 

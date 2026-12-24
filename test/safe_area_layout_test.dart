@@ -50,6 +50,12 @@ class _FakeLoader implements ImageLoader {
   Future<String?> materializeOriginal(MediaAsset asset) async => null;
 
   @override
+  Future<bool> isLivePhoto(MediaAsset asset) async => false;
+
+  @override
+  Future<String?> materializeLivePhotoVideo(MediaAsset asset) async => null;
+
+  @override
   Future<void> reveal(MediaAsset asset) async {}
 }
 

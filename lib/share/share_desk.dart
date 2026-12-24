@@ -1,5 +1,13 @@
 part of 'share_card.dart';
 
+/// Wood Desk share template (`desk`).
+///
+/// When modifying this template's slot layout, draw order, or frame geometry,
+/// keep Live Photo composition in sync across:
+/// - `lib/share/share_layout_slots.dart` (`_printPhotoSlots`)
+/// - `lib/share/share_live_layers.dart` (`composeShareCardLayers`)
+/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer`)
+/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 const _deskStyle = _Style(
   asset: 'assets/share_desk.jpg',
   saturate: 0.72,

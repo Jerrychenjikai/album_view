@@ -428,6 +428,12 @@ abstract class AppLocalizations {
   /// **'Tap to play/pause    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return'**
   String get previewHintVideoMobile;
 
+  /// No description provided for @previewHintLivePhotoMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to play Live Photo    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return'**
+  String get previewHintLivePhotoMobile;
+
   /// No description provided for @previewHintVideoMac.
   ///
   /// In en, this message translates to:
@@ -439,6 +445,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Space to play/pause    Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return'**
   String get previewHintVideoPc;
+
+  /// No description provided for @livePhotoBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'LIVE'**
+  String get livePhotoBadge;
 
   /// No description provided for @videoBadge.
   ///
@@ -667,6 +679,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show Holiday Stickers'**
   String get shareShowHolidayStickers;
+
+  /// No description provided for @shareAsLivePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as Live Photo'**
+  String get shareAsLivePhoto;
+
+  /// No description provided for @shareLivePhotoItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo {index}'**
+  String shareLivePhotoItem(int index);
+
+  /// No description provided for @shareLiveIncludeMotion.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Live Photo'**
+  String get shareLiveIncludeMotion;
+
+  /// No description provided for @shareLiveIncludeAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Sound'**
+  String get shareLiveIncludeAudio;
 
   /// No description provided for @emptySystemAlbum.
   ///

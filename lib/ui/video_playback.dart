@@ -14,10 +14,18 @@ abstract class VideoPlayback extends ChangeNotifier {
   Duration get duration;
   double get aspectRatio;
 
+  /// True once playback has reached the end of the clip and stopped.
+  bool get isCompleted =>
+      initialized &&
+      !playing &&
+      duration > Duration.zero &&
+      position >= duration - const Duration(milliseconds: 100);
+
   Future<void> initialize(String path);
   Future<void> play();
   Future<void> pause();
   Future<void> seekTo(Duration position);
+  Future<void> setVolume(double volume) async {}
   Widget buildView(BuildContext context);
 }
 
@@ -116,6 +124,13 @@ class PlatformVideoPlayback extends VideoPlayback {
         ? Duration.zero
         : (dur > Duration.zero && position > dur ? dur : position);
     await controller.seekTo(clamped);
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    final controller = _controller;
+    if (_disposed || controller == null || !controller.value.isInitialized) return;
+    await controller.setVolume(volume.clamp(0.0, 1.0));
   }
 
   @override

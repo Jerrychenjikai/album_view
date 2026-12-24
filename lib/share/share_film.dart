@@ -1,5 +1,13 @@
 part of 'share_card.dart';
 
+/// Film Strip share template (`film`).
+///
+/// When modifying strip position, rotation, or gate geometry,
+/// keep Live Photo composition in sync across:
+/// - `lib/share/share_layout_slots.dart` (`_filmPhotoSlots`)
+/// - `lib/share/share_live_layers.dart` (`composeShareCardLayers`, `_paintFilmCenter*`)
+/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer`)
+/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 const _filmStyle = _Style(
   asset: '',
   saturate: 0.74,

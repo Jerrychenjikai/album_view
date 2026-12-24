@@ -1,5 +1,14 @@
 part of 'share_card.dart';
 
+/// Frames share template (`frames`, irregular 4-point quadrilateral openings).
+///
+/// When modifying `_frameNorm`, `_frameOpening`, or quad transform math,
+/// keep Live Photo composition in sync across:
+/// - `lib/share/share_layout_slots.dart` (`_framesPhotoSlots`, `SharePhotoSlot.quad`)
+/// - `lib/share/share_live_layers.dart` (`composeShareCardLayers`)
+/// - `lib/ui/preview/share_live_photo_session.dart` (`_buildQuadSlotVideo`)
+/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer.placeVideoFrame` `CIPerspectiveTransform`)
+/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt` (`drawVideoFrame` `setPolyToPoly`)
 const _framesStyle = _Style(
   asset: 'assets/share_frames.jpg',
   saturate: 1.04,

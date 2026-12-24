@@ -29,6 +29,8 @@ class BatchPreview extends StatefulWidget {
   final TimeResolution resolution;
   final Offset? originGlobal;
   final Future<String?> Function(MediaAsset asset)? resolveOriginal;
+  final Future<bool> Function(MediaAsset asset)? checkLivePhoto;
+  final Future<String?> Function(MediaAsset asset)? resolveLivePhotoVideo;
   final Future<void> Function(MediaAsset asset)? onReveal;
   final String locateLabel;
   final VoidCallback onClose;
@@ -43,6 +45,8 @@ class BatchPreview extends StatefulWidget {
     required this.onClose,
     this.originGlobal,
     this.resolveOriginal,
+    this.checkLivePhoto,
+    this.resolveLivePhotoVideo,
     this.onReveal,
     this.locateLabel = 'Show in Folder',
     this.onFocusPage,
@@ -91,6 +95,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   String? _originFor;
   String? _originPath;
   int _originTicket = 0;
+  final Map<String, bool> _livePhotos = {};
+  int _livePhotoTicket = 0;
   Map<String, Holiday>? _decorations;
 
   bool get _isMobile =>
@@ -108,6 +114,13 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   MediaAsset? get _zoomedAsset {
     final idx = _zoomIndex;
     return idx < 0 ? null : widget.items[idx];
+  }
+
+  bool get _isCurrentLivePhoto {
+    if (!_isMobile) return false;
+    final asset = _zoomedAsset;
+    if (asset == null || asset.kind != MediaKind.image) return false;
+    return _livePhotos[asset.id] == true;
   }
 
   @override
@@ -131,6 +144,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     )..addListener(_rebuild);
     _video = VideoSession(
       resolveOriginal: widget.resolveOriginal,
+      resolveLivePhotoVideo: widget.resolveLivePhotoVideo,
       playbackFactory: widget.videoPlaybackFactory,
     )..addListener(_rebuild);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
@@ -189,6 +203,25 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     resolve(asset).then((found) {
       if (!mounted || ticket != _originTicket || _zoomId != id) return;
       setState(() => _originPath = found);
+    });
+  }
+
+  void _armLivePhoto(String? id) {
+    if (!_isMobile || id == null || _livePhotos.containsKey(id)) return;
+    final check = widget.checkLivePhoto;
+    if (check == null) return;
+    MediaAsset? asset;
+    for (final item in widget.items) {
+      if (item.id == id) asset = item;
+    }
+    if (asset == null || asset.kind != MediaKind.image) return;
+    final ticket = ++_livePhotoTicket;
+    check(asset).then((isLive) {
+      if (!mounted) return;
+      _livePhotos[id] = isLive;
+      if (ticket == _livePhotoTicket && _zoomId == id) {
+        setState(() {});
+      }
     });
   }
 
@@ -309,7 +342,10 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     _photoTicket++;
     _video.clear();
     _zoom.resetAll();
-    if (next.kind == MediaKind.image) _armOriginal(next.id);
+    if (next.kind == MediaKind.image) {
+      _armOriginal(next.id);
+      _armLivePhoto(next.id);
+    }
     final slices = _slices;
     var nextSliceId = _sliceId;
     if (slices.length > 1) {
@@ -337,6 +373,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
     }
     if (asset != null && asset.kind == MediaKind.image) {
       _armOriginal(id);
+      _armLivePhoto(id);
     }
     _zoom.resetAll();
     setState(() => _zoomId = id);
@@ -368,6 +405,7 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
   String _zoomHint(BuildContext context) => zoomPreviewHint(
         context,
         isVideo: _zoomedAsset?.kind == MediaKind.video,
+        isLivePhoto: _isCurrentLivePhoto,
         isMobile: _isMobile,
         isMacOS: _isMacOS,
       );
@@ -395,6 +433,8 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
       final asset = _zoomedAsset;
       if (asset != null && asset.kind == MediaKind.video) {
         _video.togglePlayPause(asset);
+      } else if (asset != null && _isCurrentLivePhoto) {
+        _video.togglePlayPause(asset, isLivePhoto: true);
       }
       return;
     }
@@ -555,7 +595,14 @@ class _BatchPreviewState extends State<BatchPreview> with TickerProviderStateMix
                             if (!isCurrent) return PreviewNeighborView(asset: asset);
                             return asset.kind == MediaKind.video
                                 ? OriginalVideoView(asset: asset, playback: _video.playbackFor(asset.id))
-                                : OriginalPhotoView(asset: asset, path: _originFor == asset.id ? _originPath : null);
+                                : OriginalPhotoView(
+                                    asset: asset,
+                                    path: _originFor == asset.id ? _originPath : null,
+                                    isLivePhoto: _isMobile && _livePhotos[asset.id] == true,
+                                    playback: _isMobile && _livePhotos[asset.id] == true
+                                        ? _video.playbackFor(asset.id)
+                                        : null,
+                                  );
                           },
                         ),
                       ),

@@ -65,6 +65,15 @@ abstract interface class ImageLoader {
   /// when the listing only had an id. Null when it cannot be read.
   Future<String?> materializeOriginal(MediaAsset asset);
 
+  /// Mobile: checks whether an image asset is a Live Photo (iOS) or Motion Photo (Android).
+  /// Desktop: always returns false.
+  Future<bool> isLivePhoto(MediaAsset asset);
+
+  /// Mobile: returns a playable local video file path for a Live Photo / Motion Photo,
+  /// or null when the asset is not a Live Photo or cannot be exported.
+  /// Desktop: always returns null.
+  Future<String?> materializeLivePhotoVideo(MediaAsset asset);
+
   /// Desktop: select the file in Finder or Explorer.
   /// Phone: open this item in the system gallery.
   Future<void> reveal(MediaAsset asset);

@@ -189,12 +189,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '轻点播放/暂停    左右滑动切换    双指缩放和移动    点空白或下滑返回';
 
   @override
+  String get previewHintLivePhotoMobile =>
+      '轻点播放实况    左右滑动切换    双指缩放和移动    点空白或下滑返回';
+
+  @override
   String get previewHintVideoMac =>
       '空格播放/暂停    方向键切换    触控板双指缩放和移动    点击任意处或 Esc 返回';
 
   @override
   String get previewHintVideoPc =>
       '空格播放/暂停    方向键切换    滚轮缩放    右键按住拖动    点击任意处或 Esc 返回';
+
+  @override
+  String get livePhotoBadge => '实况';
 
   @override
   String get videoBadge => '视频';
@@ -311,6 +318,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get shareShowHolidayStickers => '显示节日贴纸';
+
+  @override
+  String get shareAsLivePhoto => '分享为实况照片';
+
+  @override
+  String shareLivePhotoItem(int index) {
+    return '照片 $index';
+  }
+
+  @override
+  String get shareLiveIncludeMotion => '加入实况';
+
+  @override
+  String get shareLiveIncludeAudio => '加入声音';
 
   @override
   String get emptySystemAlbum => '相册里没有照片。\n如果刚允许了权限，点「读取」再试一次。';

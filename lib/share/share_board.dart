@@ -1,5 +1,13 @@
 part of 'share_card.dart';
 
+/// Corkboard share template (`board`).
+///
+/// When modifying this template's slot layout, draw order, or frame geometry,
+/// keep Live Photo composition in sync across:
+/// - `lib/share/share_layout_slots.dart` (`_printPhotoSlots`)
+/// - `lib/share/share_live_layers.dart` (`composeShareCardLayers`)
+/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer`)
+/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 const _boardStyle = _Style(
   asset: 'assets/share_board.jpg',
   saturate: 1.22,

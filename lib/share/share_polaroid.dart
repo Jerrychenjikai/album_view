@@ -1,5 +1,16 @@
 part of 'share_card.dart';
 
+/// Polaroid Camera Desk share template (`polaroid`).
+///
+/// Note: The first print is designed to rest on top of the camera visual and
+/// does not require camera-lip occlusion during Live Photo playback.
+///
+/// When modifying this template's slot layout, draw order, or frame geometry,
+/// keep Live Photo composition in sync across:
+/// - `lib/share/share_layout_slots.dart` (`_polaroidDeskPhotoSlots`)
+/// - `lib/share/share_live_layers.dart` (`_enqueuePolaroidDeskStages`)
+/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer`)
+/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 const _polaroidStyle = _Style(
   asset: 'assets/share_polaroid.jpg',
   saturate: 1,
@@ -92,16 +103,4 @@ void _paintPolaroidDesk(
     );
     canvas.restore();
   }
-  final lipX = cw * 0.46;
-  canvas.save();
-  canvas.clipPath(
-    Path()
-      ..moveTo(0, 0)
-      ..lineTo(cw * 0.48, 0)
-      ..lineTo(lipX, lipM * lipX + lipB)
-      ..lineTo(0, lipB)
-      ..close(),
-  );
-  canvas.drawImage(back, Offset.zero, Paint());
-  canvas.restore();
 }

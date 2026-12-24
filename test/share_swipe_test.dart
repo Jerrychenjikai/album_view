@@ -92,7 +92,10 @@ void main() {
     });
   });
 
-  testWidgets('ShareSheet horizontal swipe reveals preloaded neighbor thumbnail and switches styles', (tester) async {
+  testWidgets(
+    'ShareSheet horizontal swipe reveals preloaded neighbor thumbnail and switches styles',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         _wrapShare(
@@ -165,37 +168,34 @@ void main() {
     expect(find.byKey(const ValueKey('share-thumb-desk')), findsOneWidget);
   });
 
-  testWidgets('ShareSheet desktop arrow keys switch styles', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+  testWidgets('ShareSheet does not render on non-mobile platforms', (tester) async {
     try {
-      await tester.pumpWidget(
-        _wrapShare(
-          ShareSheet(
-            items: _shareItems(),
-            resolveOriginal: (_) async => null,
-            onNeedThumbs: (_) {},
-            onClose: () {},
+      for (final platform in const [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = platform;
+        await tester.pumpWidget(
+          _wrapShare(
+            ShareSheet(
+              key: ValueKey('share-$platform'),
+              items: _shareItems(),
+              resolveOriginal: (_) async => null,
+              onNeedThumbs: (_) {},
+              onClose: () {},
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
-
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2/${shareStyles.length}'), findsOneWidget);
-
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ImagePreviewStage), findsNothing, reason: 'ShareSheet should not render on $platform');
+        expect(find.text('Export'), findsNothing, reason: 'ShareSheet controls should not render on $platform');
+      }
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
   });
 
-  testWidgets('ShareSheet keeps previous card visible without blank flash while updating selection', (tester) async {
+  testWidgets(
+    'ShareSheet keeps previous card visible without blank flash while updating selection',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(
         _wrapShare(
@@ -291,7 +291,10 @@ void main() {
     });
   }
 
-  testWidgets('ShareSheet two-finger pinch zooms and pans, and switching styles resets transform', (tester) async {
+  testWidgets(
+    'ShareSheet two-finger pinch zooms and pans, and switching styles resets transform',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     await pumpShareSheetReady(tester);
 
     final stageRect = tester.getRect(find.byType(ImagePreviewStage));
@@ -346,7 +349,10 @@ void main() {
     expect(activeShareCenter(tester).dy, closeTo(initialCenter.dy, 1.0));
   });
 
-  testWidgets('ShareSheet preserves zoom and pan during seamless in-place image replacement', (tester) async {
+  testWidgets(
+    'ShareSheet preserves zoom and pan during seamless in-place image replacement',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     await pumpShareSheetReady(tester);
 
     final stageRect = tester.getRect(find.byType(ImagePreviewStage));
@@ -397,90 +403,6 @@ void main() {
     expect(activeShareCenter(tester).dy, closeTo(initialCenter.dy + 20, 2.0));
   });
 
-  testWidgets('ShareSheet desktop: trackpad zooms and pans, wheel zooms and right-drag pans', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    try {
-      await pumpShareSheetReady(tester);
-      final stageCenter = tester.getCenter(find.byType(ImagePreviewStage));
-      final initialCenter = activeShareCenter(tester);
-
-      // Mouse wheel scroll up zooms in.
-      tester.binding.handlePointerEvent(
-        PointerScrollEvent(position: stageCenter, scrollDelta: const Offset(0, -300)),
-      );
-      await tester.pump();
-      expect(activeShareScale(tester), greaterThan(1.4));
-
-      // Right mouse button drag pans the preview card.
-      final rightDrag = await tester.startGesture(
-        stageCenter,
-        pointer: 41,
-        kind: PointerDeviceKind.mouse,
-        buttons: kSecondaryMouseButton,
-      );
-      await rightDrag.moveBy(const Offset(45, -25));
-      await tester.pump();
-      await rightDrag.up();
-      await tester.pump();
-
-      final pannedCenter = activeShareCenter(tester);
-      expect(pannedCenter.dx, closeTo(initialCenter.dx + 45, 2.0));
-      expect(pannedCenter.dy, closeTo(initialCenter.dy - 25, 2.0));
-
-      // Arrow key switch resets zoom & pan.
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2/${shareStyles.length}'), findsOneWidget);
-      expect(activeShareScale(tester), closeTo(1.0, 0.01));
-      expect(activeShareCenter(tester).dx, closeTo(initialCenter.dx, 1.0));
-      expect(activeShareCenter(tester).dy, closeTo(initialCenter.dy, 1.0));
-
-      // Trackpad two-finger pan-zoom zooms & pans simultaneously.
-      final trackpad = await tester.startGesture(stageCenter, pointer: 42, kind: PointerDeviceKind.trackpad);
-      await tester.pump();
-      tester.binding.handlePointerEvent(
-        PointerPanZoomUpdateEvent(
-          pointer: 42,
-          position: stageCenter,
-          pan: const Offset(30, -15),
-          panDelta: const Offset(30, -15),
-          scale: 1.5,
-        ),
-      );
-      await tester.pump();
-      expect(activeShareScale(tester), closeTo(1.5, 0.05));
-      expect(activeShareCenter(tester).dx, closeTo(initialCenter.dx + 30, 2.0));
-      expect(activeShareCenter(tester).dy, closeTo(initialCenter.dy - 15, 2.0));
-      await trackpad.up();
-      await tester.pump();
-
-      // Reset zoom via left double-click, then trackpad two-finger swipe right returns to style 1.
-      await tester.tapAt(stageCenter, buttons: kPrimaryMouseButton);
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.tapAt(stageCenter, buttons: kPrimaryMouseButton);
-      await tester.pumpAndSettle();
-      expect(activeShareScale(tester), closeTo(1.0, 0.01));
-
-      final tpSwipeRight = await tester.startGesture(stageCenter, pointer: 43, kind: PointerDeviceKind.trackpad);
-      await tester.pump();
-      tester.binding.handlePointerEvent(
-        PointerPanZoomUpdateEvent(
-          pointer: 43,
-          position: stageCenter,
-          pan: const Offset(100, 0),
-          panDelta: const Offset(100, 0),
-        ),
-      );
-      await tester.pump();
-      await tpSwipeRight.up();
-      await tester.pumpAndSettle();
-      expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-  });
-
   testWidgets('SeamlessPreviewImage retains base image across transient null updates for same itemKey', (tester) async {
     final bytes = _samplePhotoBytes();
     final provider = MemoryImage(bytes);
@@ -527,7 +449,10 @@ void main() {
     expect(find.text('Loading'), findsOneWidget);
   });
 
-  testWidgets('ShareSheet double-tap and desktop left double-click toggle 2x zoom and reset', (tester) async {
+  testWidgets(
+    'ShareSheet double-tap and desktop left double-click toggle 2x zoom and reset',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     await pumpShareSheetReady(tester);
 
     final stageRect = tester.getRect(find.byType(ImagePreviewStage));
@@ -596,83 +521,45 @@ void main() {
     expect(activeShareScale(tester), closeTo(1.0, 0.01));
   });
 
-  testWidgets('ShareSheet swipe down closes on mobile (single-finger) and macOS (trackpad two-finger)', (tester) async {
-    // 1. Mobile single-finger swipe down closes ShareSheet.
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+  testWidgets(
+    'ShareSheet swipe down closes on mobile (single-finger)',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     var closed = false;
-    try {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          _wrapShare(
-            ShareSheet(
-              items: _shareItems(),
-              resolveOriginal: (_) async => null,
-              onNeedThumbs: (_) {},
-              onClose: () => closed = true,
-            ),
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        _wrapShare(
+          ShareSheet(
+            items: _shareItems(),
+            resolveOriginal: (_) async => null,
+            onNeedThumbs: (_) {},
+            onClose: () => closed = true,
           ),
-        );
-        await tester.pumpAndSettle();
-      });
-
-      final stageCenter = tester.getCenter(find.byType(ImagePreviewStage));
-      final shortDown = await tester.startGesture(stageCenter, pointer: 61, kind: PointerDeviceKind.touch);
-      await shortDown.moveBy(const Offset(0, 40));
-      await tester.pump();
-      await shortDown.up();
-      await tester.pumpAndSettle();
-      expect(closed, isFalse);
-
-      final dismissDown = await tester.startGesture(stageCenter, pointer: 62, kind: PointerDeviceKind.touch);
-      await dismissDown.moveBy(const Offset(0, 110));
-      await tester.pump();
-      await dismissDown.up();
-      await tester.pumpAndSettle();
-      expect(closed, isTrue);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
-
-    // 2. macOS trackpad two-finger swipe down closes ShareSheet.
-    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-    closed = false;
-    try {
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          _wrapShare(
-            ShareSheet(
-              key: const ValueKey('share-mac'),
-              items: _shareItems(),
-              resolveOriginal: (_) async => null,
-              onNeedThumbs: (_) {},
-              onClose: () => closed = true,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-      });
-
-      final stageCenter = tester.getCenter(find.byType(ImagePreviewStage));
-      final tpDown = await tester.startGesture(stageCenter, pointer: 63, kind: PointerDeviceKind.trackpad);
-      await tester.pump();
-      tester.binding.handlePointerEvent(
-        PointerPanZoomUpdateEvent(
-          pointer: 63,
-          position: stageCenter,
-          pan: const Offset(0, 110),
-          panDelta: const Offset(0, 110),
         ),
       );
-      await tester.pump();
-      await tpDown.up();
       await tester.pumpAndSettle();
-      expect(closed, isTrue);
-    } finally {
-      debugDefaultTargetPlatformOverride = null;
-    }
+    });
+
+    final stageCenter = tester.getCenter(find.byType(ImagePreviewStage));
+    final shortDown = await tester.startGesture(stageCenter, pointer: 61, kind: PointerDeviceKind.touch);
+    await shortDown.moveBy(const Offset(0, 40));
+    await tester.pump();
+    await shortDown.up();
+    await tester.pumpAndSettle();
+    expect(closed, isFalse);
+
+    final dismissDown = await tester.startGesture(stageCenter, pointer: 62, kind: PointerDeviceKind.touch);
+    await dismissDown.moveBy(const Offset(0, 110));
+    await tester.pump();
+    await dismissDown.up();
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
   });
 
-  testWidgets('ShareSheet close animation shrinks and fades preview card together with flying thumbs', (tester) async {
+  testWidgets(
+    'ShareSheet close animation shrinks and fades preview card together with flying thumbs',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
     var closed = false;
     await tester.runAsync(() async {
       await tester.pumpWidget(

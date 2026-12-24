@@ -10,6 +10,7 @@ import '../models/media_asset.dart';
 import '../models/media_filter.dart';
 import 'image_loader.dart';
 import 'media_probe.dart';
+import 'motion_photo.dart';
 import 'thumbnail_cache.dart';
 
 /// System photo library reader shared by the iOS and Android loaders.
@@ -20,12 +21,19 @@ import 'thumbnail_cache.dart';
 class MobileLibrary {
   const MobileLibrary();
 
+  static final Map<String, bool> _livePhotoCache = {};
+  static final Map<String, Future<bool>> _livePhotoInFlight = {};
+
   Future<List<MediaAsset>> load({
     MediaFilter filter = const MediaFilter(),
     bool refresh = false,
     void Function(List<MediaAsset> batch)? onBatch,
     void Function(LoadProgress progress)? onProgress,
   }) async {
+    if (refresh) {
+      _livePhotoCache.clear();
+      _livePhotoInFlight.clear();
+    }
     final permission = Platform.isAndroid
         ? await PhotoManager.requestPermissionExtend(
             requestOption: const PermissionRequestOption(
@@ -269,6 +277,76 @@ class MobileLibrary {
           ? (await entity.file ?? await entity.originFile)
           : await entity.originFile;
       if (file != null && await file.exists()) return file.path;
+    } catch (_) {}
+    return null;
+  }
+
+  /// Checks whether [asset] is an iOS Live Photo (via PhotoKit subtype) or an
+  /// Android Motion Photo (via lightweight XMP / embedded MP4 header probe).
+  ///
+  /// Results are cached in memory and concurrent probes for the same asset ID
+  /// are deduplicated so `BatchPreview` and `ShareSheet` share lookups.
+  Future<bool> isLivePhoto(MediaAsset asset) {
+    if (asset.kind != MediaKind.image) return Future<bool>.value(false);
+    final cached = _livePhotoCache[asset.id];
+    if (cached != null) return Future<bool>.value(cached);
+    final pending = _livePhotoInFlight[asset.id];
+    if (pending != null) return pending;
+
+    final probe = _probeIsLivePhoto(asset).then((result) {
+      _livePhotoCache[asset.id] = result;
+      return result;
+    }).whenComplete(() {
+      _livePhotoInFlight.remove(asset.id);
+    });
+    _livePhotoInFlight[asset.id] = probe;
+    return probe;
+  }
+
+  Future<bool> _probeIsLivePhoto(MediaAsset asset) async {
+    if (Platform.isIOS) {
+      final entity = await AssetEntity.fromId(asset.id);
+      return entity?.isLivePhoto ?? false;
+    }
+    if (Platform.isAndroid) {
+      final file = await _resolveImageFile(asset);
+      if (file == null) return false;
+      return (await probeMotionPhoto(file)) != null;
+    }
+    return false;
+  }
+
+  /// Exports or extracts the paired video file for a mobile Live Photo / Motion Photo.
+  Future<String?> materializeLivePhotoVideo(MediaAsset asset) async {
+    if (asset.kind != MediaKind.image) return null;
+    if (Platform.isIOS) {
+      final entity = await AssetEntity.fromId(asset.id);
+      if (entity == null || !entity.isLivePhoto) return null;
+      try {
+        final file = await entity.fileWithSubtype ?? await entity.originFileWithSubtype;
+        if (file != null && await file.exists()) return file.path;
+      } catch (_) {}
+      return null;
+    }
+    if (Platform.isAndroid) {
+      final file = await _resolveImageFile(asset);
+      if (file == null) return null;
+      return extractMotionPhotoVideo(file, cacheKey: asset.id);
+    }
+    return null;
+  }
+
+  Future<File?> _resolveImageFile(MediaAsset asset) async {
+    final direct = asset.filePath;
+    if (direct.isNotEmpty) {
+      final f = File(direct);
+      if (await f.exists()) return f;
+    }
+    final entity = await AssetEntity.fromId(asset.id);
+    if (entity == null) return null;
+    try {
+      final file = await entity.originFile ?? await entity.file;
+      if (file != null && await file.exists()) return file;
     } catch (_) {}
     return null;
   }

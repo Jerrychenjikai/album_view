@@ -1122,6 +1122,117 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('mobile Live Photo shows distinction only in full preview and plays on tap without scrubber bar', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final players = <_FakeVideoPlayback>[];
+    final checkedIds = <String>[];
+    final resolvedLiveIds = <String>[];
+    try {
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: _assets(3),
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () {},
+            checkLivePhoto: (asset) async {
+              checkedIds.add(asset.id);
+              return asset.id == 'asset-0';
+            },
+            resolveLivePhotoVideo: (asset) async {
+              resolvedLiveIds.add(asset.id);
+              return '/tmp/${asset.id}.mov';
+            },
+            videoPlaybackFactory: () {
+              final player = _FakeVideoPlayback();
+              players.add(player);
+              return player;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // In grid view, no Live Photo distinction is shown and no probe is run.
+      expect(find.byType(LivePhotoBadge), findsNothing);
+      expect(checkedIds, isEmpty);
+
+      // Tap the first card (asset-0, a Live Photo) to open full preview.
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+
+      expect(checkedIds, ['asset-0']);
+      expect(find.byType(LivePhotoBadge), findsOneWidget);
+      expect(find.textContaining('Tap to play Live Photo'), findsOneWidget);
+      // No progress bar for Live Photos before or during playback.
+      expect(find.byType(VideoScrubberBar), findsNothing);
+      expect(players, isEmpty);
+
+      // Single-tap on the Live Photo plays the paired video without showing a scrubber bar.
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout + const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+
+      expect(resolvedLiveIds, ['asset-0']);
+      expect(players.length, 1);
+      expect(players.first.initializedPath, '/tmp/asset-0.mov');
+      expect(players.first.playCalls, 1);
+      expect(players.first.playing, isTrue);
+      expect(find.byType(VideoScrubberBar), findsNothing);
+
+      // Single-tap again pauses playback.
+      await tester.tapAt(const Offset(400, 300));
+      await tester.pump(ImagePreviewStage.doubleTapTimeout + const Duration(milliseconds: 50));
+      await tester.pumpAndSettle();
+      expect(players.first.pauseCalls, 1);
+      expect(players.first.playing, isFalse);
+
+      // Swipe left to asset-1 (not a Live Photo): disposes player and hides LIVE badge.
+      await tester.fling(find.byType(ImagePreviewStage), const Offset(-320, 0), 900);
+      await tester.pumpAndSettle();
+
+      expect(players.first.disposed, isTrue);
+      expect(checkedIds, ['asset-0', 'asset-1']);
+      expect(find.byType(LivePhotoBadge), findsNothing);
+      expect(find.byType(VideoScrubberBar), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('desktop preview ignores Live Photo callbacks and exits on single click', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    var checkCalls = 0;
+    try {
+      await tester.pumpWidget(
+        _wrap(
+          BatchPreview(
+            items: _assets(2),
+            rows: 1,
+            resolution: TimeResolution.day,
+            onClose: () {},
+            checkLivePhoto: (_) async {
+              checkCalls++;
+              return true;
+            },
+            resolveLivePhotoVideo: (_) async => '/tmp/live.mov',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Jun 2  10:00'));
+      await tester.pumpAndSettle();
+
+      expect(checkCalls, 0);
+      expect(find.byType(LivePhotoBadge), findsNothing);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 }
 
 class _FakeVideoPlayback extends VideoPlayback {

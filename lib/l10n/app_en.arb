@@ -104,8 +104,10 @@
   "previewHintZoomMac": "Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return",
   "previewHintZoomPc": "Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return",
   "previewHintVideoMobile": "Tap to play/pause    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return",
+  "previewHintLivePhotoMobile": "Tap to play Live Photo    Swipe left/right to switch    Two fingers to zoom & pan    Tap outside or swipe down to return",
   "previewHintVideoMac": "Space to play/pause    Arrow keys to switch    Two fingers on trackpad to zoom & pan    Click anywhere or Esc to return",
   "previewHintVideoPc": "Space to play/pause    Arrow keys to switch    Scroll to zoom    Right-drag to pan    Click anywhere or Esc to return",
+  "livePhotoBadge": "LIVE",
   "videoBadge": "Video",
   "videoDuration": "Video  {duration}",
   "@videoDuration": {
@@ -151,6 +153,17 @@
   "shareDateShowYear": "Show Year",
   "shareShowCity": "Show City",
   "shareShowHolidayStickers": "Show Holiday Stickers",
+  "shareAsLivePhoto": "Share as Live Photo",
+  "shareLivePhotoItem": "Photo {index}",
+  "@shareLivePhotoItem": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "shareLiveIncludeMotion": "Include Live Photo",
+  "shareLiveIncludeAudio": "Include Sound",
   "emptySystemAlbum": "No photos in album.\nIf you just granted permission, tap \"Reload\" to try again.",
   "emptyMacNoFolder": "No photo folder selected yet.\nTap \"Source\" to choose a folder.",
   "emptyNoPhotos": "No photos found. Tap \"Reload\" to try again.",
