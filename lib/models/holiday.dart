@@ -536,6 +536,14 @@ class HolidayRegistry {
       longitudeDegrees: 270.0,
     ),
     const FixedDateHoliday(
+      id: 'christmas_eve',
+      name: '平安夜',
+      assetPrefix: 'christmas_eve',
+      assetAliases: ['pinganye'],
+      month: 12,
+      day: 24,
+    ),
+    const FixedDateHoliday(
       id: 'christmas',
       name: '圣诞节',
       assetPrefix: 'christmas',

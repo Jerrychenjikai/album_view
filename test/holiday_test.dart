@@ -27,6 +27,10 @@ void main() {
       final halloween = HolidayRegistry.findHolidayForDate(DateTime(2024, 10, 31, 23, 59));
       expect(halloween?.id, 'halloween');
 
+      final christmasEve = HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 24, 20, 0));
+      expect(christmasEve?.id, 'christmas_eve');
+      expect(christmasEve?.name, '平安夜');
+
       final christmas = HolidayRegistry.findHolidayForDate(DateTime(2024, 12, 25, 0, 1));
       expect(christmas?.id, 'christmas');
 
@@ -333,6 +337,7 @@ void main() {
   group('Extensibility and variant selection', () {
     test('Variant index is always 1, 2, or 3 and generates correct asset path', () {
       final holidays = [
+        'christmas_eve',
         'christmas',
         'halloween',
         'new_year',
