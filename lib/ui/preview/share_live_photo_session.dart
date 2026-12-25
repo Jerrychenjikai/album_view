@@ -259,68 +259,26 @@ class ShareLivePreviewOverlay extends StatelessWidget {
     final player = session.activePlaybackFor(asset.id);
     if (player == null) return const SizedBox.shrink();
 
-    final quad = slot.quad;
-    if (quad != null && quad.length == 4) {
-      return _buildQuadSlotVideo(context, quad, player, cardW, cardH);
-    }
-
-    final winW = slot.width * cardW;
-    final winH = slot.height * cardH;
-    final left = slot.centerX * cardW - winW / 2;
-    final top = slot.centerY * cardH - winH / 2;
-    final radius = slot.cornerRadius * cardW;
-
-    Widget video = SizedBox(
-      width: winW,
-      height: winH,
-      child: ClipRRect(
-        borderRadius: radius > 0 ? BorderRadius.circular(radius) : BorderRadius.zero,
-        child: FittedBox(
-          fit: BoxFit.cover,
-          clipBehavior: Clip.hardEdge,
-          child: SizedBox(
-            width: player.aspectRatio > 0 ? winH * player.aspectRatio : winW,
-            height: winH,
-            child: player.buildView(context),
-          ),
-        ),
-      ),
-    );
-
-    if (slot.grayscale) {
-      video = ColorFiltered(
-        colorFilter: const ColorFilter.matrix(<double>[
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0, 0, 0, 1, 0,
-        ]),
-        child: video,
-      );
-    }
-
-    if (slot.rotation != 0) {
-      video = Transform.rotate(angle: slot.rotation, child: video);
-    }
-
-    return Positioned(
-      left: left,
-      top: top,
-      width: winW,
-      height: winH,
-      child: IgnorePointer(child: video),
+    return _buildQuadSlotVideo(
+      context,
+      slot.quad,
+      player,
+      cardW,
+      cardH,
+      grayscale: slot.grayscale,
     );
   }
 
-  /// Clips and warps a video widget into an irregular 4-point quadrilateral
-  /// matching `_drawIntoQuad` in `lib/share/share_frames.dart`.
+  /// Clips and warps a video widget into its 4-corner normalized quadrilateral
+  /// matching `_drawIntoQuad` in `lib/share/share_print.dart`.
   Widget _buildQuadSlotVideo(
     BuildContext context,
     List<Offset> normQuad,
     VideoPlayback player,
     double cardW,
-    double cardH,
-  ) {
+    double cardH, {
+    bool grayscale = false,
+  }) {
     final pts = [for (final p in normQuad) Offset(p.dx * cardW, p.dy * cardH)];
     final tl = pts[0];
     final tr = pts[1];
@@ -364,6 +322,32 @@ class ShareLivePreviewOverlay extends StatelessWidget {
       ]),
     );
 
+    Widget content = SizedBox(
+      width: destW,
+      height: destH,
+      child: FittedBox(
+        fit: BoxFit.cover,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: player.aspectRatio > 0 ? destH * player.aspectRatio : destW,
+          height: destH,
+          child: player.buildView(context),
+        ),
+      ),
+    );
+
+    if (grayscale) {
+      content = ColorFiltered(
+        colorFilter: const ColorFilter.matrix(<double>[
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0, 0, 0, 1, 0,
+        ]),
+        child: content,
+      );
+    }
+
     return Positioned.fill(
       child: IgnorePointer(
         child: ClipPath(
@@ -373,19 +357,7 @@ class ShareLivePreviewOverlay extends StatelessWidget {
             alignment: Alignment.topLeft,
             child: Align(
               alignment: Alignment.topLeft,
-              child: SizedBox(
-                width: destW,
-                height: destH,
-                child: FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: player.aspectRatio > 0 ? destH * player.aspectRatio : destW,
-                    height: destH,
-                    child: player.buildView(context),
-                  ),
-                ),
-              ),
+              child: content,
             ),
           ),
         ),

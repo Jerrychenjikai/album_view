@@ -26,17 +26,13 @@ import kotlin.math.roundToInt
 /**
  * Native Android Live Photo (Motion Photo) video composer for share cards.
  *
- * Mirrors the exact layered composition and slot geometry defined in Dart:
- * - `lib/share/share_card.dart`
- * - `lib/share/share_layout_slots.dart` (`SharePhotoSlot`, including `quad` for `frames`)
- * - `lib/share/share_live_layers.dart` (`composeShareCardLayers`: `basePng` + per-slot `overlayPng`)
+ * Data-driven from `ShareTemplateSpec` -> `SharePhotoSlot` (4-corner normalized
+ * `quad = [tl, tr, br, bl]` stretched via `Matrix.setPolyToPoly`, plus
+ * Dart-rendered `basePng` and per-slot transparent `overlayPng`):
+ * - `lib/share/share_template_spec.dart` & `lib/share/share_templates.dart`
+ * - `lib/share/share_layout_slots.dart` (`SharePhotoSlot`)
+ * - `lib/share/share_live_layers.dart` (`composeShareCardLayers`)
  * - `lib/share/share_live_photo_composer.dart` (`ShareLivePhotoComposer`, `packAndroidMotionPhoto`)
- * - Share templates:
- *   `lib/share/share_desk.dart`, `lib/share/share_board.dart`,
- *   `lib/share/share_gallery.dart`, `lib/share/share_album.dart`,
- *   `lib/share/share_frames.dart`, `lib/share/share_film.dart`,
- *   `lib/share/share_polaroid.dart`, `lib/share/share_newspaper.dart`,
- *   `lib/share/share_collage.dart`, `lib/share/share_print.dart`
  */
 object LivePhotoComposer {
   data class Slot(

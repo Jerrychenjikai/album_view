@@ -1,24 +1,6 @@
 part of 'share_card.dart';
 
-/// Film Strip share template (`film`).
-///
-/// When modifying strip position, rotation, or gate geometry,
-/// keep Live Photo composition in sync across:
-/// - `lib/share/share_layout_slots.dart` (`_filmPhotoSlots`)
-/// - `lib/share/share_live_layers.dart` (`composeShareCardLayers`, `_paintFilmCenter*`)
-/// - `ios/Runner/AppDelegate.swift` (`LivePhotoComposer`)
-/// - `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
-const _filmStyle = _Style(
-  asset: '',
-  saturate: 0.74,
-  frame: Color(0xFF141210),
-  ink: Color(0xFFE6D3B0),
-  pins: false,
-  grain: 0.28,
-  film: true,
-  layouts: [],
-);
-
+/// Programmatic film-strip painters used by the `film` [ShareTemplateSpec].
 const double _filmW = 2304;
 const double _filmH = 3456;
 const Color _filmPaper = Color(0xFFF4F0E6);
@@ -85,7 +67,7 @@ void _filmStrip(
   double stripX,
   double stripW,
   List<ui.Image> photos,
-  _Style style,
+  ShareTemplateSpec spec,
   ui.Image grain,
   bool partial,
   double phase,
@@ -129,19 +111,12 @@ void _filmStrip(
   }
   final count = photos.length;
   final gates = <({double y, int index, int photo})>[];
-  if (partial) {
-    for (var index = 0; index < 6; index++) {
-      gates.add((
-        y: top - pitch + phase * pitch + index * pitch,
-        index: index,
-        photo: count > 0 ? _filmPick(index + ((phase + 2) * 3).round(), count) : -1,
-      ));
-    }
-  } else {
-    final place = _occupiedSpots(count);
-    for (var index = 0; index < 3; index++) {
-      gates.add((y: top + index * pitch, index: index, photo: place.indexOf(index)));
-    }
+  for (var index = 0; index < 6; index++) {
+    gates.add((
+      y: top - pitch + phase * pitch + index * pitch,
+      index: index,
+      photo: count > 0 ? _filmPick(index + ((phase + 2) * 3).round(), count) : -1,
+    ));
   }
   final edge = Paint()
     ..color = const Color(0x24F4F0E6)
@@ -151,17 +126,16 @@ void _filmStrip(
     if (gate.y > ch + bleed || gate.y + frameH < -bleed) continue;
     final rect = Rect.fromLTWH(stripX + rebate, gate.y, frameW, frameH);
     if (gate.photo >= 0) {
-      final focus = partial ? 0.28 + ((gate.index * 2 + 1) % 5) * 0.11 : 0.5;
-      final focusY = partial ? 0.28 + ((gate.index * 3 + 2) % 5) * 0.11 : 0.5;
-      _filmPhoto(canvas, photos[gate.photo], rect, style.saturate, grain, style.grain, focus, focusY);
+      final focus = 0.28 + ((gate.index * 2 + 1) % 5) * 0.11;
+      final focusY = 0.28 + ((gate.index * 3 + 2) % 5) * 0.11;
+      _filmPhoto(canvas, photos[gate.photo], rect, spec.saturate, grain, spec.grain, focus, focusY);
     }
     canvas.drawRect(rect.deflate(1.0), edge);
   }
-  const midLabels = ['18', '18A', '19'];
   const sideLabels = ['7', '7A', '8', '8A', '9', '9A'];
   for (var index = 0; index < gates.length; index++) {
     final gate = gates[index];
-    final label = partial ? sideLabels[index] : midLabels[index];
+    final label = sideLabels[index];
     final ny = gate.y + frameH * 0.5;
     final nx = stripX < 0 ? stripX + stripW - rebate * 0.5 : stripX + rebate * 0.5;
     if (nx < 16 || nx > cw - 16 || ny < 0 || ny > ch) continue;
@@ -179,7 +153,90 @@ void _filmStrip(
     painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
     canvas.restore();
   }
-  if (!partial && count > 0) {
+  canvas.restore();
+}
+
+void _paintFilmCenterBase(Canvas canvas, double cw, double ch, double stripW) {
+  final stripX = (cw - stripW) / 2;
+  final bleed = ch * 0.14;
+  final pivot = Offset(stripX + stripW / 2, ch / 2);
+  canvas.save();
+  canvas.clipRect(Rect.fromLTWH(0, 0, cw, ch));
+  canvas.translate(pivot.dx, pivot.dy);
+  canvas.rotate(0.055);
+  canvas.translate(-pivot.dx, -pivot.dy);
+  canvas.drawRect(
+    Rect.fromLTWH(stripX, 12, stripW, ch),
+    Paint()
+      ..color = const Color(0x47282012)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 36),
+  );
+  canvas.drawRect(Rect.fromLTWH(stripX, -bleed, stripW, ch + bleed * 2), Paint()..color = _filmBase);
+  final holeW = stripW * 0.052;
+  final holeH = stripW * 0.074;
+  final holePitch = stripW * 0.136;
+  final holeInset = stripW * 0.04;
+  final holePaint = Paint()..color = _filmPaper;
+  for (final side in [0, 1]) {
+    final hx = side == 0 ? stripX + holeInset : stripX + stripW - holeInset - holeW;
+    for (var hy = -bleed; hy < ch + bleed; hy += holePitch) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(hx, hy, holeW, holeH), Radius.circular(holeW * 0.2)),
+        holePaint,
+      );
+    }
+  }
+  canvas.restore();
+}
+
+void _paintFilmCenterOverlay(
+  Canvas canvas,
+  double cw,
+  double ch,
+  double stripW,
+  int count,
+  String watermark,
+) {
+  final stripX = (cw - stripW) / 2;
+  final rebate = stripW * 0.15;
+  final frameW = stripW - rebate * 2;
+  final frameH = frameW * 1.5;
+  final gap = frameH * 0.095;
+  final pitch = frameH + gap;
+  final total = frameH * 3 + gap * 2;
+  final top = (ch - total) / 2;
+  final pivot = Offset(stripX + stripW / 2, ch / 2);
+  canvas.save();
+  canvas.clipRect(Rect.fromLTWH(0, 0, cw, ch));
+  canvas.translate(pivot.dx, pivot.dy);
+  canvas.rotate(0.055);
+  canvas.translate(-pivot.dx, -pivot.dy);
+  final edge = Paint()
+    ..color = const Color(0x24F4F0E6)
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2;
+  const midLabels = ['18', '18A', '19'];
+  for (var i = 0; i < 3; i++) {
+    final y = top + i * pitch;
+    final rect = Rect.fromLTWH(stripX + rebate, y, frameW, frameH);
+    canvas.drawRect(rect.deflate(1.0), edge);
+    final ny = y + frameH * 0.5;
+    final nx = stripX + rebate * 0.5;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: midLabels[i],
+        style: TextStyle(color: const Color(0xC8E6D3B0), fontSize: math.max(22, stripW * 0.045), fontWeight: FontWeight.w600),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+    painter.layout();
+    canvas.save();
+    canvas.translate(nx, ny);
+    canvas.rotate(-math.pi / 2);
+    painter.paint(canvas, Offset(-painter.width / 2, -painter.height / 2));
+    canvas.restore();
+  }
+  if (count > 0) {
     final painter = TextPainter(
       text: TextSpan(
         text: watermark,
@@ -191,13 +248,4 @@ void _filmStrip(
     painter.paint(canvas, Offset(stripX + stripW / 2 - painter.width / 2, top + frameH + gap / 2 - painter.height / 2));
   }
   canvas.restore();
-}
-
-Future<void> _paintFilm(Canvas canvas, double cw, double ch, List<ui.Image> photos, _Style style, String watermark) async {
-  final grain = await _grainImage();
-  final stripW = cw * 0.4;
-  canvas.drawRect(Rect.fromLTWH(0, 0, cw, ch), Paint()..color = _filmPaper);
-  _filmStrip(canvas, cw, ch, -stripW * 0.62, stripW, photos, style, grain, true, 0.46, -0.11, watermark);
-  _filmStrip(canvas, cw, ch, cw - stripW * 0.38, stripW, photos, style, grain, true, -0.22, 0.13, watermark);
-  _filmStrip(canvas, cw, ch, (cw - stripW) / 2, stripW, photos, style, grain, false, 0, 0.055, watermark);
 }

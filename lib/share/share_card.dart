@@ -11,18 +11,12 @@ import '../models/holiday.dart';
 import '../timeline/day_number.dart';
 import '../timeline/time_resolution.dart';
 
-part 'share_album.dart';
-part 'share_board.dart';
-part 'share_collage.dart';
-part 'share_desk.dart';
 part 'share_film.dart';
-part 'share_frames.dart';
-part 'share_gallery.dart';
 part 'share_layout_slots.dart';
 part 'share_live_layers.dart';
-part 'share_newspaper.dart';
-part 'share_polaroid.dart';
 part 'share_print.dart';
+part 'share_template_spec.dart';
+part 'share_templates.dart';
 
 const int sharePhotoLimit = 100;
 const int shareThumbnailMaxDimension = 420;
@@ -34,13 +28,11 @@ class ShareStyle {
 
   const ShareStyle(this.id, this.label);
 
-  bool get isPortrait => id == 'film' || id == 'polaroid' || id == 'newspaper';
+  ShareTemplateSpec? get spec => _templateSpecsById[id];
 
-  double get aspectRatio => switch (id) {
-        'film' || 'polaroid' => 2 / 3,
-        'newspaper' => 3 / 4,
-        _ => 3 / 2,
-      };
+  bool get isPortrait => spec?.isPortrait ?? false;
+
+  double get aspectRatio => spec?.aspectRatio ?? (3 / 2);
 
   String localizedLabel(AppLocalizations l10n) {
     return switch (id) {
@@ -58,17 +50,9 @@ class ShareStyle {
   }
 }
 
-/// Swiping the preview walks this list.
-const List<ShareStyle> shareStyles = [
-  ShareStyle('desk', '木桌'),
-  ShareStyle('board', '公告板'),
-  ShareStyle('gallery', '画廊'),
-  ShareStyle('album', '相簿'),
-  ShareStyle('frames', '相框'),
-  ShareStyle('film', '胶片'),
-  ShareStyle('polaroid', '拍立得'),
-  ShareStyle('newspaper', '报纸'),
-  ShareStyle('collage', '拼图'),
+/// Swiping the preview walks this list (derived from [shareTemplateSpecs]).
+final List<ShareStyle> shareStyles = [
+  for (final spec in shareTemplateSpecs) ShareStyle(spec.id, spec.defaultLabel),
 ];
 
 /// Font options for date and location captions on exported Polaroid borders.
@@ -142,70 +126,6 @@ class ShareDateFormat {
   @override
   int get hashCode => Object.hash(separator, order, showYear);
 }
-
-class _Slot {
-  final double x;
-  final double y;
-  final double w;
-  final double rot;
-  final bool mark;
-
-  const _Slot(this.x, this.y, this.w, this.rot, {this.mark = false});
-}
-
-class _Style {
-  final String asset;
-  final double saturate;
-  final Color frame;
-  final Color? frameEnd;
-  final Color ink;
-  final bool pins;
-  final double lie;
-  final bool gallery;
-  final double grain;
-  final double pad;
-  final double foot;
-  final double warm;
-  final bool frames;
-  final bool film;
-  final bool polaroid;
-  final bool newspaper;
-  final bool collage;
-  final List<List<_Slot>> layouts;
-
-  const _Style({
-    required this.asset,
-    required this.saturate,
-    required this.frame,
-    required this.ink,
-    required this.pins,
-    required this.layouts,
-    this.frameEnd,
-    this.lie = 0,
-    this.gallery = false,
-    this.grain = 0,
-    this.pad = 0.065,
-    this.foot = 0.2,
-    this.warm = 0,
-    this.frames = false,
-    this.film = false,
-    this.polaroid = false,
-    this.newspaper = false,
-    this.collage = false,
-  });
-}
-
-const Map<String, _Style> _styles = {
-  'desk': _deskStyle,
-  'board': _boardStyle,
-  'gallery': _galleryStyle,
-  'album': _albumStyle,
-  'frames': _framesStyle,
-  'film': _filmStyle,
-  'polaroid': _polaroidStyle,
-  'newspaper': _newspaperStyle,
-  'collage': _collageStyle,
-};
 
 final Map<String, ui.Image> _backgrounds = {};
 final Map<String, ui.Image> _holidayStickers = {};
@@ -364,110 +284,27 @@ Future<ui.Image> _composeShareCardImage(
   bool showHolidayStickers = true,
   int? maxDimension,
 }) async {
-  final style = _styles[styleId];
-  if (style == null) {
-    throw StateError('还没有这个风格');
-  }
-  final decoded = <ui.Image>[];
-  final stickers = <_ShareSticker?>[];
-  final captions = <_ShareCaption>[];
-  final limit = math.min(3, photos.length);
-  for (var i = 0; i < limit; i++) {
-    final image = await _decode(photos[i]);
-    if (image == null) continue;
-    decoded.add(image);
-    final date = photoDates != null && i < photoDates.length ? photoDates[i] : null;
-    final location = photoLocations != null && i < photoLocations.length ? (photoLocations[i]?.trim() ?? '') : '';
-    captions.add(
-      _ShareCaption(
-        time: sharePolaroidTimeLabel(date, languageCode: languageCode, dateFormat: dateFormat),
-        location: location,
-        fontFamily: captionFont.fontFamily,
-      ),
-    );
-    if (showHolidayStickers) {
-      final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
-          ? photoSeeds[i]
-          : 'share-$i-${date?.toIso8601String() ?? ''}';
-      stickers.add(await _loadShareSticker(date, seed: seed));
-    } else {
-      stickers.add(null);
-    }
-  }
-  late final double cw;
-  late final double ch;
-  ui.Image? backImage;
-  if (style.film) {
-    cw = _filmW;
-    ch = _filmH;
-  } else if (style.collage) {
-    cw = _collageW;
-    ch = _collageH;
-  } else {
-    final back = await _background(style.asset);
-    backImage = back;
-    cw = back.width.toDouble();
-    ch = back.height.toDouble();
-  }
-  final maxSide = math.max(cw, ch);
-  final scale = (maxDimension != null && maxDimension > 0 && maxSide > maxDimension)
-      ? maxDimension / maxSide
-      : 1.0;
-  final outW = math.max(1, (cw * scale).round());
-  final outH = math.max(1, (ch * scale).round());
-
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  if (scale < 1.0) {
-    canvas.scale(scale, scale);
-  }
-  if (backImage != null) {
-    canvas.drawImage(backImage, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
-  }
-  final warmed = <ui.Image>[];
-  if (style.film) {
-    await _paintFilm(canvas, cw, ch, decoded, style, watermark);
-    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
-  } else if (style.polaroid) {
-    _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark, stickers: stickers, captions: captions);
-  } else if (style.gallery) {
-    _paintGallery(canvas, cw, ch, decoded, style, watermark);
-    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
-  } else if (style.frames) {
-    final framePhotoMaxW = (1920.0 * scale).clamp(160.0, 1920.0);
-    warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark, maxPhotoWidth: framePhotoMaxW));
-    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
-  } else if (style.newspaper) {
-    _paintNewspaper(canvas, cw, ch, decoded, style);
-    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
-  } else if (style.collage) {
-    _paintCollage(canvas, cw, ch, decoded, style, watermark);
-    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
-  } else if (decoded.isNotEmpty) {
-    final grain = style.grain > 0 ? await _grainImage() : null;
-    await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers, captions: captions);
-  }
-  final picture = recorder.endRecording();
-  final out = await picture.toImage(outW, outH);
-  picture.dispose();
-  for (final image in decoded) {
-    image.dispose();
-  }
-  for (final image in warmed) {
-    image.dispose();
-  }
-  return out;
+  final spec = _templateSpecsById[styleId];
+  if (spec == null) throw StateError('还没有这个风格');
+  final rendered = await _renderShareTemplateStages(
+    photos,
+    spec: spec,
+    livePhotoIndices: const {},
+    watermark: watermark,
+    photoDates: photoDates,
+    photoLocations: photoLocations,
+    photoSeeds: photoSeeds,
+    languageCode: languageCode,
+    captionFont: captionFont,
+    dateFormat: dateFormat,
+    showHolidayStickers: showHolidayStickers,
+    maxDimension: maxDimension,
+  );
+  return rendered.stageImages.first;
 }
 
 /// Draws up to three prints on the chosen share background at full resolution
 /// (or bounded by [maxDimension] when provided) and encodes as JPEG.
-///
-/// When [photoDates] is provided, each photo is checked independently against
-/// [HolidayRegistry]. Any photo taken on a holiday always (100%) receives a
-/// randomly selected sticker from that holiday on its Polaroid border.
-///
-/// Styles with Polaroid borders also render each photo's formatted date and
-/// optional [photoLocations] in the timeline Polaroid style.
 Future<Uint8List> composeShareCard(
   List<Uint8List> photos, {
   String styleId = 'desk',
@@ -501,17 +338,18 @@ Future<Uint8List> composeShareCard(
   if (raw == null) return Uint8List(0);
   final tight = Uint8List(width * height * 4);
   tight.setRange(0, tight.length, raw.buffer.asUint8List(raw.offsetInBytes, raw.lengthInBytes));
-  final encoded = img.encodeJpg(
-    img.Image.fromBytes(
-      width: width,
-      height: height,
-      bytes: tight.buffer,
-      numChannels: 4,
-      order: img.ChannelOrder.rgba,
+  return Uint8List.fromList(
+    img.encodeJpg(
+      img.Image.fromBytes(
+        width: width,
+        height: height,
+        bytes: tight.buffer,
+        numChannels: 4,
+        order: img.ChannelOrder.rgba,
+      ),
+      quality: 88,
     ),
-    quality: 88,
   );
-  return encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
 }
 
 Future<Uint8List> _composeShareCardPng(
@@ -576,8 +414,7 @@ Future<Uint8List> composeShareCardThumbnail(
     );
 
 /// Renders a medium-resolution on-screen preview of the share card (bounded by
-/// [maxDimension] = 1728px, matching the previous full resolution) so the share
-/// preview stays crisp without incurring the 2x full-export rendering cost.
+/// [maxDimension] = 1728px).
 Future<Uint8List> composeShareCardPreview(
   List<Uint8List> photos, {
   String styleId = 'desk',

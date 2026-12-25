@@ -91,11 +91,8 @@ void main() {
           expect(slot.centerY, inInclusiveRange(0.0, 1.0));
           expect(slot.width, greaterThan(0.05));
           expect(slot.height, greaterThan(0.05));
-          if (style.id == 'frames') {
-            expect(slot.quad, isNotNull);
-            expect(slot.quad!.length, 4);
-            expect(slot.toMap()['quad'], isA<List<Object?>>());
-          }
+          expect(slot.quad.length, 4, reason: 'Every template slot must expose a 4-corner quad (${style.id})');
+          expect(slot.toMap()['quad'], isA<List<Object?>>());
           if (style.id == 'newspaper') {
             expect(slot.rotation, 0);
             expect(slot.cornerRadius, 0);
