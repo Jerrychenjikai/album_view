@@ -33,7 +33,8 @@ class ShareCardLayers {
 ///
 /// NOTE: Whenever any share template layout changes (`share_desk.dart`,
 /// `share_board.dart`, `share_gallery.dart`, `share_album.dart`,
-/// `share_frames.dart`, `share_film.dart`, `share_polaroid.dart`), keep this
+/// `share_frames.dart`, `share_film.dart`, `share_polaroid.dart`,
+/// `share_newspaper.dart`), keep this
 /// file, `share_layout_slots.dart`, `ios/Runner/AppDelegate.swift`, and
 /// `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 /// in sync.
@@ -230,6 +231,20 @@ Future<ShareCardLayers> composeShareCardLayers(
       addStep((canvas) async {
         _frameCaption(canvas, cw, ch, watermark);
       });
+    }
+  } else if (style.newspaper) {
+    final back = backImage!;
+    addStep((canvas) async {
+      canvas.drawImage(back, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
+    });
+    final rects = _newspaperPhotoRects(cw, ch, decoded.length);
+    for (var i = 0; i < rects.length; i++) {
+      final isLive = livePhotoIndices.contains(i);
+      final rect = rects[i];
+      addStep((canvas) async {
+        _paintNewspaperPhoto(canvas, decoded[i], rect, style);
+      });
+      if (isLive) advanceAfterLiveWindow();
     }
   } else {
     // Print / Polaroid styles: desk, board, album.

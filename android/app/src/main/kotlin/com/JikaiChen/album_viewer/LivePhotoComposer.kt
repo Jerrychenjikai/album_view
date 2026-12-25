@@ -3,6 +3,8 @@ package com.JikaiChen.album_viewer
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -33,7 +35,8 @@ import kotlin.math.roundToInt
  *   `lib/share/share_desk.dart`, `lib/share/share_board.dart`,
  *   `lib/share/share_gallery.dart`, `lib/share/share_album.dart`,
  *   `lib/share/share_frames.dart`, `lib/share/share_film.dart`,
- *   `lib/share/share_polaroid.dart`, `lib/share/share_print.dart`
+ *   `lib/share/share_polaroid.dart`, `lib/share/share_newspaper.dart`,
+ *   `lib/share/share_print.dart`
  */
 object LivePhotoComposer {
   data class Slot(
@@ -47,6 +50,7 @@ object LivePhotoComposer {
     val videoPath: String,
     val overlayPngPath: String?,
     val includeAudio: Boolean,
+    val grayscale: Boolean,
     /** Optional 4-point normalized quad `[tl, tr, br, bl]` for `lib/share/share_frames.dart`. */
     val quad: List<PointF>?
   )
@@ -82,6 +86,7 @@ object LivePhotoComposer {
         videoPath = path,
         overlayPngPath = map["overlayPngPath"] as? String,
         includeAudio = (map["includeAudio"] as? Boolean) ?: true,
+        grayscale = (map["grayscale"] as? Boolean) ?: false,
         quad = quad
       )
     }.sortedBy { it.zOrder }
@@ -100,7 +105,8 @@ object LivePhotoComposer {
     data class PreparedSlot(
       val slot: Slot,
       val retriever: MediaMetadataRetriever,
-      val overlay: Bitmap?
+      val overlay: Bitmap?,
+      var lastFrame: Bitmap? = null
     )
 
     val prepared = mutableListOf<PreparedSlot>()
@@ -153,7 +159,7 @@ object LivePhotoComposer {
     val bufferInfo = MediaCodec.BufferInfo()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
-    // Optional audio extractor for the first slot with `includeAudio == true`.
+    // Optional MP4-compatible AAC audio extractor for the first slot with `includeAudio == true`.
     var audioExtractor: MediaExtractor? = null
     var audioFormat: MediaFormat? = null
     for (slot in slots) {
@@ -165,7 +171,7 @@ object LivePhotoComposer {
         for (i in 0 until ext.trackCount) {
           val fmt = ext.getTrackFormat(i)
           val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
-          if (mime.startsWith("audio/")) {
+          if (mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
             ext.selectTrack(i)
             audioExtractor = ext
             audioFormat = fmt
@@ -179,29 +185,47 @@ object LivePhotoComposer {
       }
     }
 
+    var inputSurface: android.view.Surface? = null
     try {
       encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-      val inputSurface = encoder.createInputSurface()
+      val surface = encoder.createInputSurface()
+      inputSurface = surface
       encoder.start()
+
+      var writtenVideoFrames = 0L
 
       fun drain(endOfStream: Boolean) {
         if (endOfStream) encoder.signalEndOfInputStream()
+        var eosRetries = 0
         while (true) {
           val index = encoder.dequeueOutputBuffer(bufferInfo, if (endOfStream) 10_000L else 0L)
           if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
             if (!endOfStream) break
+            eosRetries += 1
+            if (eosRetries >= 200) break
           } else if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-            trackIndex = muxer.addTrack(encoder.outputFormat)
-            audioFormat?.let { fmt -> audioTrackIndex = muxer.addTrack(fmt) }
-            muxer.start()
-            muxerStarted = true
+            if (!muxerStarted) {
+              trackIndex = muxer.addTrack(encoder.outputFormat)
+              audioFormat?.let { fmt ->
+                try {
+                  audioTrackIndex = muxer.addTrack(fmt)
+                } catch (_: Throwable) {
+                  audioTrackIndex = -1
+                }
+              }
+              muxer.start()
+              muxerStarted = true
+            }
           } else if (index >= 0) {
+            eosRetries = 0
             val encoded = encoder.getOutputBuffer(index)
             if (encoded != null && bufferInfo.size > 0 && muxerStarted &&
               (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
             ) {
               encoded.position(bufferInfo.offset)
               encoded.limit(bufferInfo.offset + bufferInfo.size)
+              bufferInfo.presentationTimeUs = writtenVideoFrames * frameDurationUs
+              writtenVideoFrames += 1
               muxer.writeSampleData(trackIndex, encoded, bufferInfo)
             }
             encoder.releaseOutputBuffer(index, false)
@@ -212,20 +236,24 @@ object LivePhotoComposer {
 
       for (frameIdx in 0 until totalFrames) {
         val timeUs = frameIdx * frameDurationUs
-        val canvas: Canvas = inputSurface.lockCanvas(null)
+        val canvas: Canvas = surface.lockCanvas(null)
         try {
           canvas.drawBitmap(baseBitmap, 0f, 0f, paint)
           // Render in exact Dart zOrder: video_k -> overlay_k (borders, shadows, pins, stickers, upper cards).
           for (item in prepared) {
-            val frame = item.retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            val fetched = item.retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+            if (fetched != null) {
+              item.lastFrame?.recycle()
+              item.lastFrame = fetched
+            }
+            val frame = item.lastFrame
             if (frame != null) {
               drawVideoFrame(canvas, frame, item.slot, outW.toFloat(), outH.toFloat(), paint)
-              frame.recycle()
             }
             item.overlay?.let { ov -> canvas.drawBitmap(ov, 0f, 0f, paint) }
           }
         } finally {
-          inputSurface.unlockCanvasAndPost(canvas)
+          surface.unlockCanvasAndPost(canvas)
         }
         drain(false)
       }
@@ -234,25 +262,36 @@ object LivePhotoComposer {
         val maxAudioUs = maxDurationMs * 1000L
         val audioBuf = ByteBuffer.allocate(256 * 1024)
         val audioInfo = MediaCodec.BufferInfo()
+        var lastAudioPtsUs = -1L
         while (true) {
           val sampleSize = audioExtractor.readSampleData(audioBuf, 0)
           if (sampleSize < 0) break
           val ptsUs = audioExtractor.sampleTime
-          if (ptsUs > maxAudioUs) break
+          if (ptsUs < 0 || ptsUs > maxAudioUs) break
+          if (ptsUs < lastAudioPtsUs) {
+            audioExtractor.advance()
+            continue
+          }
+          lastAudioPtsUs = ptsUs
           audioInfo.offset = 0
           audioInfo.size = sampleSize
           audioInfo.presentationTimeUs = ptsUs
-          audioInfo.flags = audioExtractor.sampleFlags
+          audioInfo.flags = if ((audioExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+            MediaCodec.BUFFER_FLAG_KEY_FRAME
+          } else {
+            0
+          }
           muxer.writeSampleData(audioTrackIndex, audioBuf, audioInfo)
           audioExtractor.advance()
         }
       }
-      inputSurface.release()
     } finally {
+      try { inputSurface?.release() } catch (_: Throwable) {}
       try { audioExtractor?.release() } catch (_: Throwable) {}
       baseBitmap.recycle()
       for (item in prepared) {
         try { item.retriever.release() } catch (_: Throwable) {}
+        item.lastFrame?.recycle()
         item.overlay?.recycle()
       }
       try { encoder.stop() } catch (_: Throwable) {}
@@ -280,6 +319,13 @@ object LivePhotoComposer {
     outH: Float,
     paint: Paint
   ) {
+    val drawPaint = if (slot.grayscale) {
+      Paint(paint).apply {
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+      }
+    } else {
+      paint
+    }
     val quad = slot.quad
     if (quad != null && quad.size == 4) {
       val tlX = quad[0].x * outW
@@ -326,7 +372,7 @@ object LivePhotoComposer {
         }
         canvas.save()
         canvas.clipPath(clipPath)
-        canvas.drawBitmap(frame, matrix, paint)
+        canvas.drawBitmap(frame, matrix, drawPaint)
         canvas.restore()
         return
       }
@@ -353,7 +399,7 @@ object LivePhotoComposer {
       postTranslate(-frame.width / 2f, -frame.height / 2f)
       postScale(fillScale, fillScale)
     }
-    canvas.drawBitmap(frame, matrix, paint)
+    canvas.drawBitmap(frame, matrix, drawPaint)
     canvas.restore()
   }
 }

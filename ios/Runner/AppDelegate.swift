@@ -87,7 +87,8 @@ import UIKit
 ///   `lib/share/share_desk.dart`, `lib/share/share_board.dart`,
 ///   `lib/share/share_gallery.dart`, `lib/share/share_album.dart`,
 ///   `lib/share/share_frames.dart`, `lib/share/share_film.dart`,
-///   `lib/share/share_polaroid.dart`, `lib/share/share_print.dart`
+///   `lib/share/share_polaroid.dart`, `lib/share/share_newspaper.dart`,
+///   `lib/share/share_print.dart`
 private enum LivePhotoComposer {
   struct Slot {
     let centerX: CGFloat
@@ -99,6 +100,7 @@ private enum LivePhotoComposer {
     let videoPath: String
     let overlayPngPath: String?
     let includeAudio: Bool
+    let grayscale: Bool
     /// Optional 4-point normalized quad `[tl, tr, br, bl]` for `lib/share/share_frames.dart`.
     let quad: [CGPoint]?
   }
@@ -207,6 +209,7 @@ private enum LivePhotoComposer {
         videoPath: videoPath,
         overlayPngPath: map["overlayPngPath"] as? String,
         includeAudio: (map["includeAudio"] as? NSNumber)?.boolValue ?? true,
+        grayscale: (map["grayscale"] as? NSNumber)?.boolValue ?? false,
         quad: quadPts
       )
     }.sorted { $0.zOrder < $1.zOrder }
@@ -317,64 +320,124 @@ private enum LivePhotoComposer {
     }
     writer.startSession(atSourceTime: .zero)
 
-    if let metaAdaptor = metaAdaptor {
-      let stillItem = AVMutableMetadataItem()
-      stillItem.key = "com.apple.quicktime.still-image-time" as NSString
-      stillItem.keySpace = .quickTimeMetadata
-      stillItem.value = NSNumber(value: 0)
-      stillItem.dataType = "com.apple.metadata.datatype.int8"
-      let group = AVTimedMetadataGroup(
-        items: [stillItem],
-        timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 30))
-      )
-      metaAdaptor.append(group)
-    }
-
     let ciContext = CIContext(options: [.useSoftwareRenderer: false])
     let fps: Int32 = 30
     let totalFrames = max(1, Int((maxSeconds * Double(fps)).rounded()))
     let outRect = CGRect(x: 0, y: 0, width: outW, height: outH)
 
-    for frameIdx in 0..<totalFrames {
-      while !videoInput.isReadyForMoreMediaData {
-        Thread.sleep(forTimeInterval: 0.005)
-      }
-      let pts = CMTime(value: CMTimeValue(frameIdx), timescale: fps)
-      var composed = scaledBase
+    // Feed metadata, video, and audio concurrently via `requestMediaDataWhenReady`
+    // so AVAssetWriter can interleave tracks without ever deadlocking.
+    let group = DispatchGroup()
 
-      // Render in exact Dart zOrder: video_k -> overlay_k (borders, shadows, pins, stickers, upper cards).
-      for source in sources {
-        if let frameImg = source.image(at: pts),
-           let placed = placeVideoFrame(frameImg, slot: source.slot, outW: CGFloat(outW), outH: CGFloat(outH), outRect: outRect) {
-          composed = placed.composited(over: composed)
+    if let metaAdaptor = metaAdaptor {
+      let metaInput = metaAdaptor.assetWriterInput
+      let metaQueue = DispatchQueue(label: "com.jikaichen.album_viewer.live.meta")
+      var metaDone = false
+      group.enter()
+      metaInput.requestMediaDataWhenReady(on: metaQueue) {
+        if metaDone { return }
+        if writer.status == .writing, metaInput.isReadyForMoreMediaData {
+          let stillItem = AVMutableMetadataItem()
+          stillItem.key = "com.apple.quicktime.still-image-time" as NSString
+          stillItem.keySpace = .quickTimeMetadata
+          stillItem.value = NSNumber(value: 0)
+          stillItem.dataType = "com.apple.metadata.datatype.int8"
+          let timedGroup = AVTimedMetadataGroup(
+            items: [stillItem],
+            timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 30))
+          )
+          metaAdaptor.append(timedGroup)
         }
-        if let overlay = source.overlayImage {
-          composed = overlay.composited(over: composed)
-        }
+        metaDone = true
+        metaInput.markAsFinished()
+        group.leave()
       }
-
-      guard let pool = adaptor.pixelBufferPool else { continue }
-      var pixelBuffer: CVPixelBuffer?
-      CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer)
-      guard let buf = pixelBuffer else { continue }
-      ciContext.render(composed, to: buf, bounds: outRect, colorSpace: CGColorSpaceCreateDeviceRGB())
-      adaptor.append(buf, withPresentationTime: pts)
     }
 
-    videoInput.markAsFinished()
-    metaAdaptor?.assetWriterInput.markAsFinished()
+    let videoQueue = DispatchQueue(label: "com.jikaichen.album_viewer.live.video")
+    var frameIdx = 0
+    var videoDone = false
+    group.enter()
+    videoInput.requestMediaDataWhenReady(on: videoQueue) {
+      while !videoDone && videoInput.isReadyForMoreMediaData {
+        if writer.status != .writing || frameIdx >= totalFrames {
+          videoDone = true
+          videoInput.markAsFinished()
+          group.leave()
+          return
+        }
+        autoreleasepool {
+          let pts = CMTime(value: CMTimeValue(frameIdx), timescale: fps)
+          var composed = scaledBase
+          // Render in exact Dart zOrder: video_k -> overlay_k (borders, shadows, pins, stickers, upper cards).
+          for source in sources {
+            if let frameImg = source.image(at: pts),
+               let placed = placeVideoFrame(
+                 frameImg,
+                 slot: source.slot,
+                 outW: CGFloat(outW),
+                 outH: CGFloat(outH),
+                 outRect: outRect
+               ) {
+              composed = placed.composited(over: composed)
+            }
+            if let overlay = source.overlayImage {
+              composed = overlay.composited(over: composed)
+            }
+          }
+          if let pool = adaptor.pixelBufferPool {
+            var pixelBuffer: CVPixelBuffer?
+            let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &pixelBuffer)
+            if status == kCVReturnSuccess, let buf = pixelBuffer {
+              ciContext.render(composed, to: buf, bounds: outRect, colorSpace: CGColorSpaceCreateDeviceRGB())
+              _ = adaptor.append(buf, withPresentationTime: pts)
+            }
+          }
+        }
+        frameIdx += 1
+      }
+    }
 
     if let (audioReader, audioOutput) = audioMix, let aInput = audioInput {
-      if audioReader.startReading() {
-        while let sample = audioOutput.copyNextSampleBuffer() {
-          while !aInput.isReadyForMoreMediaData {
-            Thread.sleep(forTimeInterval: 0.005)
+      let audioQueue = DispatchQueue(label: "com.jikaichen.album_viewer.live.audio")
+      let readerStarted = audioReader.startReading()
+      var audioDone = false
+      group.enter()
+      aInput.requestMediaDataWhenReady(on: audioQueue) {
+        if audioDone { return }
+        if !readerStarted {
+          audioDone = true
+          aInput.markAsFinished()
+          group.leave()
+          return
+        }
+        while !audioDone && aInput.isReadyForMoreMediaData {
+          if writer.status != .writing {
+            audioDone = true
+            audioReader.cancelReading()
+            aInput.markAsFinished()
+            group.leave()
+            return
           }
-          aInput.append(sample)
+          if let sample = audioOutput.copyNextSampleBuffer() {
+            if !aInput.append(sample) {
+              audioDone = true
+              audioReader.cancelReading()
+              aInput.markAsFinished()
+              group.leave()
+              return
+            }
+          } else {
+            audioDone = true
+            aInput.markAsFinished()
+            group.leave()
+            return
+          }
         }
       }
-      aInput.markAsFinished()
     }
+
+    group.wait()
 
     let sema = DispatchSemaphore(value: 0)
     writer.finishWriting { sema.signal() }
@@ -402,7 +465,9 @@ private enum LivePhotoComposer {
               withMediaType: .audio,
               preferredTrackID: kCMPersistentTrackID_Invalid
             ) else { continue }
-      let dur = CMTimeMinimum(asset.duration, maxTime)
+      let trackDur = srcTrack.timeRange.duration
+      let effectiveDur = (trackDur.isValid && trackDur.seconds > 0) ? trackDur : asset.duration
+      let dur = CMTimeMinimum(effectiveDur, maxTime)
       if CMTimeCompare(dur, .zero) <= 0 { continue }
       do {
         try dstTrack.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: srcTrack, at: .zero)
@@ -433,12 +498,15 @@ private enum LivePhotoComposer {
   /// - Rotated rectangular window (`share_desk.dart`, `share_board.dart`, `share_gallery.dart`,
   ///   `share_album.dart`, `share_film.dart`, `share_polaroid.dart`).
   private static func placeVideoFrame(
-    _ frameImg: CIImage,
+    _ rawFrameImg: CIImage,
     slot s: Slot,
     outW: CGFloat,
     outH: CGFloat,
     outRect: CGRect
   ) -> CIImage? {
+    let frameImg: CIImage = s.grayscale
+      ? rawFrameImg.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0.0])
+      : rawFrameImg
     let fw = frameImg.extent.width
     let fh = frameImg.extent.height
     guard fw > 0, fh > 0 else { return nil }
@@ -527,6 +595,15 @@ private enum LivePhotoComposer {
     let stillURL = URL(fileURLWithPath: stillPath)
     let videoURL = URL(fileURLWithPath: videoPath)
     let placeholder = UIImage(contentsOfFile: stillPath)
+    var completed = false
+
+    func finishOnce(_ ok: Bool) {
+      DispatchQueue.main.async {
+        guard !completed else { return }
+        completed = true
+        completion(ok)
+      }
+    }
 
     PHLivePhoto.request(
       withResourceFileURLs: [stillURL, videoURL],
@@ -535,12 +612,15 @@ private enum LivePhotoComposer {
       contentMode: .aspectFit
     ) { livePhoto, info in
       let isDegraded = (info[PHLivePhotoInfoIsDegradedKey] as? Bool) ?? false
-      if isDegraded { return }
+      let cancelled = (info[PHLivePhotoInfoCancelledKey] as? Bool) ?? false
+      let hasError = info[PHLivePhotoInfoErrorKey] != nil
+      if isDegraded && !cancelled && !hasError { return }
       DispatchQueue.main.async {
+        guard !completed else { return }
         let items: [Any] = livePhoto != nil ? [livePhoto!] : [stillURL, videoURL]
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
         guard let presenter = Self.topViewController() else {
-          completion(false)
+          finishOnce(false)
           return
         }
         if let pop = vc.popoverPresentationController {
@@ -552,7 +632,7 @@ private enum LivePhotoComposer {
             height: 1
           )
         }
-        presenter.present(vc, animated: true) { completion(true) }
+        presenter.present(vc, animated: true) { finishOnce(true) }
       }
     }
   }

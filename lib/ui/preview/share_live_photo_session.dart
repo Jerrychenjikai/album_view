@@ -15,6 +15,7 @@ class ShareLivePhotoSession extends ChangeNotifier {
   final VideoPlayback Function() playbackFactory;
 
   final Map<String, VideoPlayback> _players = {};
+  final Map<String, bool> _includeAudioById = {};
   int _ticket = 0;
   bool _resolving = false;
   bool _disposed = false;
@@ -62,19 +63,33 @@ class ShareLivePhotoSession extends ChangeNotifier {
     Map<String, bool> includeAudioById = const {},
   }) async {
     if (_disposed || liveAssets.isEmpty) return;
+    _includeAudioById
+      ..clear()
+      ..addAll(includeAudioById);
     final ids = liveAssets.map((a) => a.id).toSet();
     final sameSet = _players.length == ids.length && ids.every(_players.containsKey);
 
     if (sameSet && _players.values.every((p) => p.initialized)) {
+      if (_players.values.every((p) => p.isCompleted)) {
+        await Future.wait([for (final p in _players.values) p.seekTo(Duration.zero)]);
+        if (_disposed) return;
+      }
       await Future.wait([
         for (final entry in _players.entries)
-          entry.value.setVolume((includeAudioById[entry.key] ?? true) ? 1.0 : 0.0),
+          entry.value.setVolume((_includeAudioById[entry.key] ?? true) ? 1.0 : 0.0),
       ]);
+      if (_disposed) return;
       await Future.wait([for (final p in _players.values) p.play()]);
+      if (_disposed) return;
+      await Future.wait([
+        for (final entry in _players.entries)
+          entry.value.setVolume((_includeAudioById[entry.key] ?? true) ? 1.0 : 0.0),
+      ]);
       return;
     }
 
     clear();
+    _includeAudioById.addAll(includeAudioById);
     final ticket = ++_ticket;
     _resolving = true;
     notifyListeners();
@@ -120,13 +135,19 @@ class ShareLivePhotoSession extends ChangeNotifier {
     if (ready.isEmpty) return;
     await Future.wait([
       for (final item in ready)
-        item.player.setVolume((includeAudioById[item.id] ?? true) ? 1.0 : 0.0),
+        item.player.setVolume((_includeAudioById[item.id] ?? true) ? 1.0 : 0.0),
     ]);
     if (_disposed || ticket != _ticket) return;
     await Future.wait(ready.map((item) => item.player.play()));
+    if (_disposed || ticket != _ticket) return;
+    await Future.wait([
+      for (final item in ready)
+        item.player.setVolume((_includeAudioById[item.id] ?? true) ? 1.0 : 0.0),
+    ]);
   }
 
   void updateAudio(String assetId, bool includeAudio) {
+    _includeAudioById[assetId] = includeAudio;
     final player = _players[assetId];
     if (player == null || !player.initialized) return;
     player.setVolume(includeAudio ? 1.0 : 0.0);
@@ -265,6 +286,18 @@ class ShareLivePreviewOverlay extends StatelessWidget {
         ),
       ),
     );
+
+    if (slot.grayscale) {
+      video = ColorFiltered(
+        colorFilter: const ColorFilter.matrix(<double>[
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0, 0, 0, 1, 0,
+        ]),
+        child: video,
+      );
+    }
 
     if (slot.rotation != 0) {
       video = Transform.rotate(angle: slot.rotation, child: video);

@@ -62,7 +62,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   final Map<String, ({int gen, Uint8List bytes})> _thumbCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _previewCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _exportCards = {};
-  final Map<String, ({int gen, ShareCardLayers layers})> _liveLayers = {};
+  final Map<String, ({int gen, int liveGen, ShareCardLayers layers})> _liveLayers = {};
   final Set<String> _thumbInFlight = {};
   final Set<String> _previewInFlight = {};
   final Set<String> _liveLayersInFlight = {};
@@ -79,6 +79,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   int _stickerRoll = 0;
   final math.Random _stickerRandom = math.Random();
   int _contentGen = 0;
+  int _liveConfigGen = 0;
   int _previewTicket = 0;
   String _note = '';
   double _strip = 0;
@@ -173,7 +174,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       if (_livePhotos[asset.id] != isLive) {
         setState(() => _livePhotos[asset.id] = isLive);
         if (isLive && (_livePhotoEnabled[asset.id] ?? true)) {
-          _ensureLiveLayers(shareStyles[_style].id, _contentGen);
+          _liveConfigGen++;
+          _liveLayers.clear();
+          _ensureLiveLayers(shareStyles[_style].id, _contentGen, _liveConfigGen);
         }
       }
     });
@@ -184,17 +187,18 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
           if (_livePhotos[picked[i].id] == true && (_livePhotoEnabled[picked[i].id] ?? true)) i,
       };
 
-  Future<void> _ensureLiveLayers(String styleId, int gen) async {
+  Future<void> _ensureLiveLayers(String styleId, int gen, int liveGen) async {
     if (!_liveShareActive) return;
-    if (_liveLayers[styleId]?.gen == gen) return;
-    final key = '$gen:$styleId';
+    final cached = _liveLayers[styleId];
+    if (cached != null && cached.gen == gen && cached.liveGen == liveGen) return;
+    final key = '$gen:$liveGen:$styleId';
     if (_liveLayersInFlight.contains(key)) return;
     _liveLayersInFlight.add(key);
     try {
       final liveIndices = _liveIndicesFor(_pickedAssets);
       if (liveIndices.isEmpty) return;
       final payload = await _collectPayload(useThumbnails: false);
-      if (!mounted || gen != _contentGen) return;
+      if (!mounted || gen != _contentGen || liveGen != _liveConfigGen) return;
       final layers = await composeShareCardLayers(
         payload.photos,
         livePhotoIndices: liveIndices,
@@ -209,8 +213,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
         showHolidayStickers: payload.showHolidayStickers,
         maxDimension: sharePreviewMaxDimension,
       );
-      if (!mounted || gen != _contentGen) return;
-      setState(() => _liveLayers[styleId] = (gen: gen, layers: layers));
+      if (!mounted || gen != _contentGen || liveGen != _liveConfigGen) return;
+      setState(() => _liveLayers[styleId] = (gen: gen, liveGen: liveGen, layers: layers));
     } catch (_) {
     } finally {
       _liveLayersInFlight.remove(key);
@@ -424,7 +428,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     await _renderPreviewForStyle(activeId, gen);
     if (!mounted || gen != _contentGen || previewTicket != _previewTicket) return;
     if (_liveShareActive) {
-      unawaited(_ensureLiveLayers(activeId, gen));
+      unawaited(_ensureLiveLayers(activeId, gen, _liveConfigGen));
     }
   }
 
@@ -496,11 +500,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
 
   void _setLivePhotoEnabled(String assetId, bool value) {
     if ((_livePhotoEnabled[assetId] ?? true) == value) return;
+    _liveConfigGen++;
     _liveSession.clear();
     _liveLayers.clear();
     setState(() => _livePhotoEnabled[assetId] = value);
     if (_liveShareActive) {
-      _ensureLiveLayers(shareStyles[_style].id, _contentGen);
+      _ensureLiveLayers(shareStyles[_style].id, _contentGen, _liveConfigGen);
     }
   }
 
@@ -547,6 +552,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
 
   Future<void> _export() async {
     if (_exporting) return;
+    _liveSession.pauseAll();
     final styleId = shareStyles[_style].id;
     final gen = _contentGen;
     setState(() => _exporting = true);
@@ -871,7 +877,10 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
               styleId: styleId,
               pickedAssets: _pickedAssets,
               session: _liveSession,
-              layers: _liveLayers[styleId]?.gen == _contentGen ? _liveLayers[styleId]?.layers : null,
+              layers: (_liveLayers[styleId]?.gen == _contentGen &&
+                      _liveLayers[styleId]?.liveGen == _liveConfigGen)
+                  ? _liveLayers[styleId]?.layers
+                  : null,
               showBadge: true,
             )
           : null,

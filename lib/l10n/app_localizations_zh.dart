@@ -263,6 +263,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareStylePolaroid => '拍立得';
 
   @override
+  String get shareStyleNewspaper => '报纸';
+
+  @override
   String get shareWatermark => '光桌｜LightTable';
 
   @override

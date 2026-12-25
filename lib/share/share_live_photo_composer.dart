@@ -195,7 +195,12 @@ class ShareLivePhotoComposer {
         );
         return true;
       }
-    } catch (_) {
+    } catch (e, st) {
+      assert(() {
+        // ignore: avoid_print
+        print('ShareLivePhotoComposer.exportAndShare failed: $e\n$st');
+        return true;
+      }());
       return false;
     }
     return false;

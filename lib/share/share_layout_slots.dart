@@ -15,6 +15,7 @@ class SharePhotoSlot {
   final double rotation;
   final int zOrder;
   final double cornerRadius;
+  final bool grayscale;
 
   /// Optional 4-point normalized quadrilateral (`[tl, tr, br, bl]`, each in
   /// `0..1` card coordinates) used by perspective/sheared styles such as
@@ -30,6 +31,7 @@ class SharePhotoSlot {
     required this.rotation,
     required this.zOrder,
     this.cornerRadius = 0,
+    this.grayscale = false,
     this.quad,
   });
 
@@ -42,6 +44,7 @@ class SharePhotoSlot {
         'rotation': rotation,
         'zOrder': zOrder,
         'cornerRadius': cornerRadius,
+        if (grayscale) 'grayscale': true,
         if (quad != null && quad!.length == 4)
           'quad': [
             for (final pt in quad!) {'x': pt.dx, 'y': pt.dy},
@@ -60,9 +63,12 @@ List<SharePhotoSlot> sharePhotoSlots({
   final style = _styles[styleId];
   if (style == null) return const [];
 
-  final isPortrait = style.film || style.polaroid;
-  final cw = isPortrait ? 2304.0 : 3456.0;
-  final ch = isPortrait ? 3456.0 : 2304.0;
+  final cw = style.newspaper
+      ? 2592.0
+      : (style.film || style.polaroid)
+          ? 2304.0
+          : 3456.0;
+  final ch = (style.film || style.polaroid || style.newspaper) ? 3456.0 : 2304.0;
 
   if (style.film) {
     return _filmPhotoSlots(cw, ch, count);
@@ -75,6 +81,9 @@ List<SharePhotoSlot> sharePhotoSlots({
   }
   if (style.frames) {
     return _framesPhotoSlots(cw, ch, count);
+  }
+  if (style.newspaper) {
+    return _newspaperPhotoSlots(cw, ch, count);
   }
   return _printPhotoSlots(cw, ch, count, style);
 }
@@ -309,4 +318,21 @@ List<SharePhotoSlot> _filmPhotoSlots(double cw, double ch, int count) {
     );
   }
   return result;
+}
+
+List<SharePhotoSlot> _newspaperPhotoSlots(double cw, double ch, int count) {
+  final rects = _newspaperPhotoRects(cw, ch, count);
+  return [
+    for (var i = 0; i < rects.length; i++)
+      SharePhotoSlot(
+        photoIndex: i,
+        centerX: rects[i].center.dx / cw,
+        centerY: rects[i].center.dy / ch,
+        width: rects[i].width / cw,
+        height: rects[i].height / ch,
+        rotation: 0,
+        zOrder: i,
+        grayscale: true,
+      ),
+  ];
 }

@@ -19,6 +19,7 @@ part 'share_frames.dart';
 part 'share_gallery.dart';
 part 'share_layout_slots.dart';
 part 'share_live_layers.dart';
+part 'share_newspaper.dart';
 part 'share_polaroid.dart';
 part 'share_print.dart';
 
@@ -32,9 +33,13 @@ class ShareStyle {
 
   const ShareStyle(this.id, this.label);
 
-  bool get isPortrait => id == 'film' || id == 'polaroid';
+  bool get isPortrait => id == 'film' || id == 'polaroid' || id == 'newspaper';
 
-  double get aspectRatio => isPortrait ? 2 / 3 : 3 / 2;
+  double get aspectRatio => switch (id) {
+        'film' || 'polaroid' => 2 / 3,
+        'newspaper' => 3 / 4,
+        _ => 3 / 2,
+      };
 
   String localizedLabel(AppLocalizations l10n) {
     return switch (id) {
@@ -45,6 +50,7 @@ class ShareStyle {
       'frames' => l10n.shareStyleFrames,
       'film' => l10n.shareStyleFilm,
       'polaroid' => l10n.shareStylePolaroid,
+      'newspaper' => l10n.shareStyleNewspaper,
       _ => label,
     };
   }
@@ -59,6 +65,7 @@ const List<ShareStyle> shareStyles = [
   ShareStyle('frames', '相框'),
   ShareStyle('film', '胶片'),
   ShareStyle('polaroid', '拍立得'),
+  ShareStyle('newspaper', '报纸'),
 ];
 
 /// Font options for date and location captions on exported Polaroid borders.
@@ -159,6 +166,7 @@ class _Style {
   final bool frames;
   final bool film;
   final bool polaroid;
+  final bool newspaper;
   final List<List<_Slot>> layouts;
 
   const _Style({
@@ -178,6 +186,7 @@ class _Style {
     this.frames = false,
     this.film = false,
     this.polaroid = false,
+    this.newspaper = false,
   });
 }
 
@@ -189,6 +198,7 @@ const Map<String, _Style> _styles = {
   'frames': _framesStyle,
   'film': _filmStyle,
   'polaroid': _polaroidStyle,
+  'newspaper': _newspaperStyle,
 };
 
 final Map<String, ui.Image> _backgrounds = {};
@@ -401,6 +411,8 @@ Future<ui.Image> _composeShareCardImage(
   } else if (style.frames) {
     final framePhotoMaxW = (1920.0 * scale).clamp(160.0, 1920.0);
     warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark, maxPhotoWidth: framePhotoMaxW));
+  } else if (style.newspaper) {
+    _paintNewspaper(canvas, cw, ch, decoded, style);
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
     await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers, captions: captions);

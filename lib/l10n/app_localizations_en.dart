@@ -285,6 +285,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareStylePolaroid => 'Polaroid';
 
   @override
+  String get shareStyleNewspaper => 'Newspaper';
+
+  @override
   String get shareWatermark => 'LightTable';
 
   @override

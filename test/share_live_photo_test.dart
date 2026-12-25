@@ -79,7 +79,7 @@ List<MediaAsset> _threeItems() {
 }
 
 void main() {
-  test('sharePhotoSlots returns valid normalized windows for all 7 styles and 1..3 photos', () {
+  test('sharePhotoSlots returns valid normalized windows for all styles and 1..3 photos', () {
     for (final style in shareStyles) {
       for (var count = 1; count <= 3; count++) {
         final slots = sharePhotoSlots(styleId: style.id, photoCount: count);
@@ -96,9 +96,28 @@ void main() {
             expect(slot.quad!.length, 4);
             expect(slot.toMap()['quad'], isA<List<Object?>>());
           }
+          if (style.id == 'newspaper') {
+            expect(slot.rotation, 0);
+            expect(slot.cornerRadius, 0);
+            expect(slot.grayscale, isTrue);
+            expect(slot.toMap()['grayscale'], isTrue);
+          } else {
+            expect(slot.grayscale, isFalse);
+          }
         }
       }
     }
+    // Verify newspaper 2-photo side-by-side and 3-photo (2 left stacked, 1 right full-height).
+    final two = sharePhotoSlots(styleId: 'newspaper', photoCount: 2);
+    expect(two[0].centerX, lessThan(two[1].centerX));
+    expect(two[0].centerY, closeTo(two[1].centerY, 1e-6));
+    expect(two[0].height, closeTo(two[1].height, 1e-6));
+
+    final three = sharePhotoSlots(styleId: 'newspaper', photoCount: 3);
+    expect(three[0].centerX, closeTo(three[1].centerX, 1e-6));
+    expect(three[0].centerY, lessThan(three[1].centerY));
+    expect(three[2].centerX, greaterThan(three[0].centerX));
+    expect(three[2].height, greaterThan(three[0].height * 1.9));
   });
 
   testWidgets('composeShareCardLayers splits base and transparent foreground overlays and updates on font change', (

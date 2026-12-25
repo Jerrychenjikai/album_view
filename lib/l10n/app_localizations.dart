@@ -566,6 +566,12 @@ abstract class AppLocalizations {
   /// **'Polaroid'**
   String get shareStylePolaroid;
 
+  /// No description provided for @shareStyleNewspaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Newspaper'**
+  String get shareStyleNewspaper;
+
   /// No description provided for @shareWatermark.
   ///
   /// In en, this message translates to:

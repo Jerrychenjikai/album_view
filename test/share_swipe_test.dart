@@ -48,7 +48,14 @@ void main() {
     final photos = [_samplePhotoBytes()];
     await tester.runAsync(() async {
       for (final style in shareStyles) {
-        final isPortrait = style.id == 'film' || style.id == 'polaroid';
+        final expectedFullW = switch (style.id) {
+          'film' || 'polaroid' => 2304,
+          'newspaper' => 2592,
+          _ => 3456,
+        };
+        final expectedFullH = style.isPortrait ? 3456 : 2304;
+        final expectedPreviewW = expectedFullW ~/ 2;
+        final expectedPreviewH = expectedFullH ~/ 2;
         final fullBytes = await composeShareCard(
           photos,
           styleId: style.id,
@@ -71,13 +78,13 @@ void main() {
         expect(preview, isNotNull, reason: 'Expected valid medium preview image for ${style.id}');
         expect(thumb, isNotNull, reason: 'Expected valid low thumbnail image for ${style.id}');
 
-        // High (export): 2x width & 2x height (3456x2304 or 2304x3456).
-        expect(full!.width, isPortrait ? 2304 : 3456, reason: 'Export width for ${style.id}');
-        expect(full.height, isPortrait ? 3456 : 2304, reason: 'Export height for ${style.id}');
+        // High (export): 2x width & 2x height (3456x2304, 2304x3456, or 2592x3456).
+        expect(full!.width, expectedFullW, reason: 'Export width for ${style.id}');
+        expect(full.height, expectedFullH, reason: 'Export height for ${style.id}');
 
-        // Medium (preview): matches previous 1x resolution (1728x1152 or 1152x1728).
-        expect(preview!.width, isPortrait ? 1152 : 1728, reason: 'Preview width for ${style.id}');
-        expect(preview.height, isPortrait ? 1728 : 1152, reason: 'Preview height for ${style.id}');
+        // Medium (preview): matches 1x resolution (1728x1152, 1152x1728, or 1296x1728).
+        expect(preview!.width, expectedPreviewW, reason: 'Preview width for ${style.id}');
+        expect(preview.height, expectedPreviewH, reason: 'Preview height for ${style.id}');
 
         // Low (thumbnail): bounded by shareThumbnailMaxDimension and preserves aspect ratio.
         final thumbMax = math.max(thumb!.width, thumb.height);

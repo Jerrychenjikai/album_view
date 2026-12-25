@@ -76,7 +76,10 @@ class PlatformVideoPlayback extends VideoPlayback {
     _loading = true;
     _error = null;
     notifyListeners();
-    final controller = VideoPlayerController.file(File(path));
+    final controller = VideoPlayerController.file(
+      File(path),
+      videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+    );
     _controller = controller;
     controller.addListener(_onControllerUpdate);
     try {

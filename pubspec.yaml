@@ -89,6 +89,7 @@ flutter:
     - assets/share_album.jpg
     - assets/share_frames.jpg
     - assets/share_polaroid.jpg
+    - assets/share_newspaper.jpg
     - assets/holidays/
 
   fonts:
