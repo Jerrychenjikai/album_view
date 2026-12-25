@@ -13,6 +13,7 @@ import '../timeline/time_resolution.dart';
 
 part 'share_album.dart';
 part 'share_board.dart';
+part 'share_collage.dart';
 part 'share_desk.dart';
 part 'share_film.dart';
 part 'share_frames.dart';
@@ -51,6 +52,7 @@ class ShareStyle {
       'film' => l10n.shareStyleFilm,
       'polaroid' => l10n.shareStylePolaroid,
       'newspaper' => l10n.shareStyleNewspaper,
+      'collage' => l10n.shareStyleCollage,
       _ => label,
     };
   }
@@ -66,6 +68,7 @@ const List<ShareStyle> shareStyles = [
   ShareStyle('film', '胶片'),
   ShareStyle('polaroid', '拍立得'),
   ShareStyle('newspaper', '报纸'),
+  ShareStyle('collage', '拼图'),
 ];
 
 /// Font options for date and location captions on exported Polaroid borders.
@@ -167,6 +170,7 @@ class _Style {
   final bool film;
   final bool polaroid;
   final bool newspaper;
+  final bool collage;
   final List<List<_Slot>> layouts;
 
   const _Style({
@@ -187,6 +191,7 @@ class _Style {
     this.film = false,
     this.polaroid = false,
     this.newspaper = false,
+    this.collage = false,
   });
 }
 
@@ -199,6 +204,7 @@ const Map<String, _Style> _styles = {
   'film': _filmStyle,
   'polaroid': _polaroidStyle,
   'newspaper': _newspaperStyle,
+  'collage': _collageStyle,
 };
 
 final Map<String, ui.Image> _backgrounds = {};
@@ -206,9 +212,10 @@ final Map<String, ui.Image> _holidayStickers = {};
 
 class _ShareSticker {
   final ui.Image image;
+  final ui.Image? secondImage;
   final String seed;
 
-  const _ShareSticker({required this.image, required this.seed});
+  const _ShareSticker({required this.image, this.secondImage, required this.seed});
 }
 
 class _ShareCaption {
@@ -329,6 +336,21 @@ String? shareHolidayStickerPath(DateTime? date, {required String seed}) {
   return holiday.assetPath(variant);
 }
 
+Future<_ShareSticker?> _loadShareSticker(DateTime? date, {required String seed}) async {
+  if (date == null) return null;
+  final holiday = HolidayRegistry.findHolidayForDate(date);
+  if (holiday == null) return null;
+  final variant = holiday.variantForSeed(seed);
+  final primary = await _loadHolidaySticker(holiday.assetPath(variant));
+  if (primary == null) return null;
+  ui.Image? secondary;
+  if (holiday.stickerCount > 1) {
+    final secondVariant = (variant % holiday.stickerCount) + 1;
+    secondary = await _loadHolidaySticker(holiday.assetPath(secondVariant));
+  }
+  return _ShareSticker(image: primary, secondImage: secondary, seed: seed);
+}
+
 Future<ui.Image> _composeShareCardImage(
   List<Uint8List> photos, {
   required String styleId,
@@ -367,9 +389,7 @@ Future<ui.Image> _composeShareCardImage(
       final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
           ? photoSeeds[i]
           : 'share-$i-${date?.toIso8601String() ?? ''}';
-      final stickerPath = shareHolidayStickerPath(date, seed: seed);
-      final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
-      stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
+      stickers.add(await _loadShareSticker(date, seed: seed));
     } else {
       stickers.add(null);
     }
@@ -380,6 +400,9 @@ Future<ui.Image> _composeShareCardImage(
   if (style.film) {
     cw = _filmW;
     ch = _filmH;
+  } else if (style.collage) {
+    cw = _collageW;
+    ch = _collageH;
   } else {
     final back = await _background(style.asset);
     backImage = back;
@@ -404,15 +427,22 @@ Future<ui.Image> _composeShareCardImage(
   final warmed = <ui.Image>[];
   if (style.film) {
     await _paintFilm(canvas, cw, ch, decoded, style, watermark);
+    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
   } else if (style.polaroid) {
     _paintPolaroidDesk(canvas, backImage!, decoded, style, watermark, stickers: stickers, captions: captions);
   } else if (style.gallery) {
     _paintGallery(canvas, cw, ch, decoded, style, watermark);
+    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
   } else if (style.frames) {
     final framePhotoMaxW = (1920.0 * scale).clamp(160.0, 1920.0);
     warmed.addAll(await _paintFrames(canvas, cw, ch, decoded, style, watermark, maxPhotoWidth: framePhotoMaxW));
+    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
   } else if (style.newspaper) {
     _paintNewspaper(canvas, cw, ch, decoded, style);
+    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
+  } else if (style.collage) {
+    _paintCollage(canvas, cw, ch, decoded, style, watermark);
+    _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
   } else if (decoded.isNotEmpty) {
     final grain = style.grain > 0 ? await _grainImage() : null;
     await _paintPrints(canvas, cw, ch, decoded, style, grain, watermark, stickers: stickers, captions: captions);

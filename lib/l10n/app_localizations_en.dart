@@ -288,6 +288,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareStyleNewspaper => 'Newspaper';
 
   @override
+  String get shareStyleCollage => 'Collage';
+
+  @override
   String get shareWatermark => 'LightTable';
 
   @override

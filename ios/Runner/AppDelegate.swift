@@ -88,7 +88,7 @@ import UIKit
 ///   `lib/share/share_gallery.dart`, `lib/share/share_album.dart`,
 ///   `lib/share/share_frames.dart`, `lib/share/share_film.dart`,
 ///   `lib/share/share_polaroid.dart`, `lib/share/share_newspaper.dart`,
-///   `lib/share/share_print.dart`
+///   `lib/share/share_collage.dart`, `lib/share/share_print.dart`
 private enum LivePhotoComposer {
   struct Slot {
     let centerX: CGFloat

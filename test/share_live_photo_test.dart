@@ -107,17 +107,19 @@ void main() {
         }
       }
     }
-    // Verify newspaper 2-photo side-by-side and 3-photo (2 left stacked, 1 right full-height).
-    final two = sharePhotoSlots(styleId: 'newspaper', photoCount: 2);
-    expect(two[0].centerX, lessThan(two[1].centerX));
-    expect(two[0].centerY, closeTo(two[1].centerY, 1e-6));
-    expect(two[0].height, closeTo(two[1].height, 1e-6));
+    // Verify newspaper & collage 2-photo side-by-side and 3-photo (2 left stacked, 1 right full-height).
+    for (final id in ['newspaper', 'collage']) {
+      final two = sharePhotoSlots(styleId: id, photoCount: 2);
+      expect(two[0].centerX, lessThan(two[1].centerX), reason: '$id 2-photo left/right');
+      expect(two[0].centerY, closeTo(two[1].centerY, 1e-6), reason: '$id 2-photo aligned Y');
+      expect(two[0].height, closeTo(two[1].height, 1e-6), reason: '$id 2-photo equal height');
 
-    final three = sharePhotoSlots(styleId: 'newspaper', photoCount: 3);
-    expect(three[0].centerX, closeTo(three[1].centerX, 1e-6));
-    expect(three[0].centerY, lessThan(three[1].centerY));
-    expect(three[2].centerX, greaterThan(three[0].centerX));
-    expect(three[2].height, greaterThan(three[0].height * 1.9));
+      final three = sharePhotoSlots(styleId: id, photoCount: 3);
+      expect(three[0].centerX, closeTo(three[1].centerX, 1e-6), reason: '$id 3-photo left column');
+      expect(three[0].centerY, lessThan(three[1].centerY), reason: '$id 3-photo top/bottom');
+      expect(three[2].centerX, greaterThan(three[0].centerX), reason: '$id 3-photo right column');
+      expect(three[2].height, greaterThan(three[0].height * 1.9), reason: '$id 3-photo right full height');
+    }
   });
 
   testWidgets('composeShareCardLayers splits base and transparent foreground overlays and updates on font change', (

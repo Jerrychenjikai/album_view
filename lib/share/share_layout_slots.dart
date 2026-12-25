@@ -85,6 +85,9 @@ List<SharePhotoSlot> sharePhotoSlots({
   if (style.newspaper) {
     return _newspaperPhotoSlots(cw, ch, count);
   }
+  if (style.collage) {
+    return _collagePhotoSlots(cw, ch, count);
+  }
   return _printPhotoSlots(cw, ch, count, style);
 }
 
@@ -333,6 +336,22 @@ List<SharePhotoSlot> _newspaperPhotoSlots(double cw, double ch, int count) {
         rotation: 0,
         zOrder: i,
         grayscale: true,
+      ),
+  ];
+}
+
+List<SharePhotoSlot> _collagePhotoSlots(double cw, double ch, int count) {
+  final rects = _collagePhotoRects(cw, ch, count);
+  return [
+    for (var i = 0; i < rects.length; i++)
+      SharePhotoSlot(
+        photoIndex: i,
+        centerX: rects[i].center.dx / cw,
+        centerY: rects[i].center.dy / ch,
+        width: rects[i].width / cw,
+        height: rects[i].height / ch,
+        rotation: 0,
+        zOrder: i,
       ),
   ];
 }

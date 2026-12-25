@@ -572,6 +572,12 @@ abstract class AppLocalizations {
   /// **'Newspaper'**
   String get shareStyleNewspaper;
 
+  /// No description provided for @shareStyleCollage.
+  ///
+  /// In en, this message translates to:
+  /// **'Collage'**
+  String get shareStyleCollage;
+
   /// No description provided for @shareWatermark.
   ///
   /// In en, this message translates to:

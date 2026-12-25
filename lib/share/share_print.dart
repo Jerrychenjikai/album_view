@@ -169,6 +169,109 @@ void _drawHolidaySticker(
   canvas.restore();
 }
 
+/// Draws holiday stickers on non-Polaroid templates (`gallery`, `frames`,
+/// `film`, `newspaper`, `collage`).
+///
+/// To prevent stickers from overlapping across tight layouts, randomly picks
+/// ONE eligible photo (that falls on a holiday) and places stickers on TWO
+/// randomly chosen distinct corners of that photo.
+void _paintNonPolaroidCornerStickers(
+  Canvas canvas,
+  double cw,
+  double ch,
+  String styleId,
+  int photoCount,
+  List<_ShareSticker?> stickers,
+) {
+  if (photoCount <= 0 || stickers.isEmpty) return;
+  final candidates = <int>[
+    for (var i = 0; i < math.min(photoCount, stickers.length); i++)
+      if (stickers[i] != null) i,
+  ];
+  if (candidates.isEmpty) return;
+
+  final slots = sharePhotoSlots(styleId: styleId, photoCount: photoCount);
+  if (slots.isEmpty) return;
+
+  final groupSeed = '$styleId-${candidates.map((i) => stickers[i]!.seed).join('|')}';
+  final pickIdx = candidates[(unitHash('$groupSeed-pick') * candidates.length).floor().clamp(0, candidates.length - 1)];
+
+  SharePhotoSlot? pickedSlot;
+  for (final slot in slots) {
+    if (slot.photoIndex == pickIdx) {
+      pickedSlot = slot;
+      break;
+    }
+  }
+  if (pickedSlot == null) return;
+
+  final sticker = stickers[pickIdx]!;
+  final corners = _slotCornersPx(pickedSlot, cw, ch);
+  final slotCenter = Offset(pickedSlot.centerX * cw, pickedSlot.centerY * ch);
+
+  // Pick 2 distinct corners out of 4 (0: TL, 1: TR, 2: BR, 3: BL).
+  final firstCorner = (unitHash('$groupSeed-c1') * 4).floor().clamp(0, 3);
+  final step = 1 + (unitHash('$groupSeed-c2') * 3).floor().clamp(0, 2);
+  final secondCorner = (firstCorner + step) % 4;
+  final chosenCorners = [firstCorner, secondCorner];
+
+  final winW = pickedSlot.width * cw;
+  final winH = pickedSlot.height * ch;
+  final shortSide = math.min(winW, winH);
+  final maxDim = (shortSide * 0.24).clamp(cw * 0.048, cw * 0.115);
+
+  final images = [sticker.image, sticker.secondImage ?? sticker.image];
+  for (var k = 0; k < 2; k++) {
+    final img = images[k];
+    if (img.width <= 0 || img.height <= 0) continue;
+    final scale = maxDim / math.max(img.width, img.height);
+    final sw = img.width * scale;
+    final sh = img.height * scale;
+
+    final corner = corners[chosenCorners[k]];
+    final inward = slotCenter - corner;
+    final inwardLen = inward.distance;
+    final nudge = inwardLen > 1e-3 ? (inward / inwardLen) * (math.min(sw, sh) * 0.14) : Offset.zero;
+    final cx = (corner.dx + nudge.dx).clamp(sw * 0.55, cw - sw * 0.55);
+    final cy = (corner.dy + nudge.dy).clamp(sh * 0.55, ch - sh * 0.55);
+    final tilt = pickedSlot.rotation + (unitHash('$groupSeed-tilt-$k') - 0.5) * 0.42;
+
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.rotate(tilt);
+    canvas.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: sw, height: sh),
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    canvas.restore();
+  }
+}
+
+List<Offset> _slotCornersPx(SharePhotoSlot slot, double cw, double ch) {
+  final quad = slot.quad;
+  if (quad != null && quad.length == 4) {
+    return [for (final pt in quad) Offset(pt.dx * cw, pt.dy * ch)];
+  }
+  final cx = slot.centerX * cw;
+  final cy = slot.centerY * ch;
+  final hw = (slot.width * cw) / 2;
+  final hh = (slot.height * ch) / 2;
+  final cosR = math.cos(slot.rotation);
+  final sinR = math.sin(slot.rotation);
+  Offset corner(double lx, double ly) => Offset(
+        cx + lx * cosR - ly * sinR,
+        cy + lx * sinR + ly * cosR,
+      );
+  return [
+    corner(-hw, -hh),
+    corner(hw, -hh),
+    corner(hw, hh),
+    corner(-hw, hh),
+  ];
+}
+
 void _paintPolaroid(
   Canvas canvas,
   double pw,

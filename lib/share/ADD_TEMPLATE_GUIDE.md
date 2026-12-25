@@ -29,6 +29,9 @@
 - `_Style` 常量定义（如 `_newspaperStyle`）：配置 `asset`、`saturate`（设为 `0.0` 即黑白）、`frame`、`ink`、`pins` 以及对应模板开关标志。
 - **单一几何数据源函数**（如 `_newspaperPhotoRects(cw, ch, count)`）：根据画布尺寸与照片数量（1–3 张）计算每个照片窗口的精确矩形/四边形。静态渲染、实况预览槽位、实况分层渲染三处都应复用此函数，保证像素级一致。
 - 静态绘制入口（如 `_paintNewspaper(...)`）：绘制背景之上的照片、边框、装饰或水印。
+- **必须支持节日贴纸（强约束）**：往后新增的**所有**分享模板都必须接入节日贴纸（受 `showHolidayStickers` 开关控制）：
+  - 带拍立得边框的模板：在拍立得前景绘制中调用 `_drawHolidaySticker(...)`。
+  - 无拍立得边框的模板：在静态绘制（`_composeShareCardImage`）以及实况分层最顶层前景（`composeShareCardLayers`）中调用 `_paintNonPolaroidCornerStickers(...)`——该逻辑会从符合节日的照片中**随机挑一张图片，并随机挑它的两个不重复的角**贴上同节日贴纸，避免重叠，且在播放实况时正确覆盖在视频上方。
 
 ---
 

@@ -34,7 +34,7 @@ class ShareCardLayers {
 /// NOTE: Whenever any share template layout changes (`share_desk.dart`,
 /// `share_board.dart`, `share_gallery.dart`, `share_album.dart`,
 /// `share_frames.dart`, `share_film.dart`, `share_polaroid.dart`,
-/// `share_newspaper.dart`), keep this
+/// `share_newspaper.dart`, `share_collage.dart`), keep this
 /// file, `share_layout_slots.dart`, `ios/Runner/AppDelegate.swift`, and
 /// `android/app/src/main/kotlin/com/JikaiChen/album_viewer/LivePhotoComposer.kt`
 /// in sync.
@@ -76,9 +76,7 @@ Future<ShareCardLayers> composeShareCardLayers(
       final seed = (photoSeeds != null && i < photoSeeds.length && photoSeeds[i].isNotEmpty)
           ? photoSeeds[i]
           : 'share-$i-${date?.toIso8601String() ?? ''}';
-      final stickerPath = shareHolidayStickerPath(date, seed: seed);
-      final stickerImg = stickerPath != null ? await _loadHolidaySticker(stickerPath) : null;
-      stickers.add(stickerImg != null ? _ShareSticker(image: stickerImg, seed: seed) : null);
+      stickers.add(await _loadShareSticker(date, seed: seed));
     } else {
       stickers.add(null);
     }
@@ -90,6 +88,9 @@ Future<ShareCardLayers> composeShareCardLayers(
   if (style.film) {
     cw = _filmW;
     ch = _filmH;
+  } else if (style.collage) {
+    cw = _collageW;
+    ch = _collageH;
   } else {
     final back = await _background(style.asset);
     backImage = back;
@@ -157,6 +158,7 @@ Future<ShareCardLayers> composeShareCardLayers(
     }
     addStep((canvas) async {
       _paintFilmCenterOverlay(canvas, cw, ch, stripW, decoded.length, watermark);
+      _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
     });
   } else if (style.polaroid) {
     final back = backImage!;
@@ -210,6 +212,9 @@ Future<ShareCardLayers> composeShareCardLayers(
       });
       if (isLive) advanceAfterLiveWindow();
     }
+    addStep((canvas) async {
+      _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
+    });
   } else if (style.frames) {
     final back = backImage!;
     addStep((canvas) async {
@@ -230,6 +235,7 @@ Future<ShareCardLayers> composeShareCardLayers(
     if (decoded.isNotEmpty) {
       addStep((canvas) async {
         _frameCaption(canvas, cw, ch, watermark);
+        _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
       });
     }
   } else if (style.newspaper) {
@@ -245,6 +251,28 @@ Future<ShareCardLayers> composeShareCardLayers(
         _paintNewspaperPhoto(canvas, decoded[i], rect, style);
       });
       if (isLive) advanceAfterLiveWindow();
+    }
+    addStep((canvas) async {
+      _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
+    });
+  } else if (style.collage) {
+    addStep((canvas) async {
+      canvas.drawRect(Rect.fromLTWH(0, 0, cw, ch), Paint()..color = _collagePaper);
+    });
+    final rects = _collagePhotoRects(cw, ch, decoded.length);
+    for (var i = 0; i < rects.length; i++) {
+      final isLive = livePhotoIndices.contains(i);
+      final rect = rects[i];
+      addStep((canvas) async {
+        _paintCollagePhoto(canvas, decoded[i], rect, style);
+      });
+      if (isLive) advanceAfterLiveWindow();
+    }
+    if (decoded.isNotEmpty) {
+      addStep((canvas) async {
+        _paintCollageWatermark(canvas, cw, ch, style, watermark);
+        _paintNonPolaroidCornerStickers(canvas, cw, ch, styleId, decoded.length, stickers);
+      });
     }
   } else {
     // Print / Polaroid styles: desk, board, album.
