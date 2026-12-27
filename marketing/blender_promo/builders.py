@@ -120,6 +120,7 @@ def setup_scene_and_eevee(
     frame_start: int = 0,
     frame_end: int = 780,
     samples: int = 32,
+    orientation: str = "landscape",
 ):
     scene = bpy.context.scene
     scene.frame_start = frame_start
@@ -220,6 +221,8 @@ def setup_scene_and_eevee(
         "flat_light": flat_light,
         "key_light": key_light,
         "rim_light": rim_light,
+        "orientation": orientation,
+        "is_portrait": orientation == "portrait",
     }
 
 

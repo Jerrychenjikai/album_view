@@ -30,7 +30,9 @@ def build_shot_06(
     lang: str,
 ) -> dict:
     cam = ctx["camera"]
-    copy = config.get_copy(lang)
+    orientation = ctx.get("orientation", "landscape")
+    is_portrait = ctx.get("is_portrait", False)
+    copy = config.get_copy(lang, orientation)
     table = shot02_state["table"]
     all_cards = shot01_state["cards"]
     collage_cards = shot05_state["collage_cards"]  # [left, center_hero, right]
@@ -74,20 +76,20 @@ def build_shot_06(
     if table["desk_val_input"] is not None:
         dv = table["desk_val_input"]
         dv.default_value = 1.0
-        dv.keyframe_insert("default_value", frame=2310)
+        dv.keyframe_insert("default_value", frame=2245)
         dv.default_value = 0.0
-        dv.keyframe_insert("default_value", frame=2320)
+        dv.keyframe_insert("default_value", frame=2275)
 
     desk_obj = table.get("desk")
     if desk_obj is not None:
         desk_obj.hide_render = False
         desk_obj.hide_viewport = False
-        desk_obj.keyframe_insert("hide_render", frame=2315)
-        desk_obj.keyframe_insert("hide_viewport", frame=2315)
+        desk_obj.keyframe_insert("hide_render", frame=2277)
+        desk_obj.keyframe_insert("hide_viewport", frame=2277)
         desk_obj.hide_render = True
         desk_obj.hide_viewport = True
-        desk_obj.keyframe_insert("hide_render", frame=2316)
-        desk_obj.keyframe_insert("hide_viewport", frame=2316)
+        desk_obj.keyframe_insert("hide_render", frame=2278)
+        desk_obj.keyframe_insert("hide_viewport", frame=2278)
         builders.set_keyframe_interpolation(desk_obj, "hide_render", interpolation="CONSTANT")
         builders.set_keyframe_interpolation(desk_obj, "hide_viewport", interpolation="CONSTANT")
 
@@ -99,14 +101,14 @@ def build_shot_06(
         *table["date_facs"],
     ]:
         fac.default_value = 1.0
-        fac.keyframe_insert("default_value", frame=2310)
+        fac.keyframe_insert("default_value", frame=2245)
         fac.default_value = 0.0
-        fac.keyframe_insert("default_value", frame=2320)
+        fac.keyframe_insert("default_value", frame=2275)
 
     for card in all_cards:
-        if card["root"].name in collage_ids:
+        if card["root"].name in collage_ids or card.get("hidden_at") is not None:
             continue
-        _hide_card_instantly(card, frame_hide=2316)
+        _hide_card_instantly(card, frame_hide=2278)
 
     # -----------------------------------------------------------------------
     # 2. Align Top 2 Polaroids Pixel-Accurately to assets/icon/app_icon.png
@@ -116,8 +118,8 @@ def build_shot_06(
     #    - Back card: 10.1° CCW (rot_y = -10.1°), peeking left (-0.075) & down (-0.02)
     # -----------------------------------------------------------------------
     icon_y = share_y - 0.25
-    icon_z = 2.03
-    icon_plane_size = 0.86  # Refined App Icon hero size with generous gap above "光桌 LightTable"
+    icon_z = 2.18 if is_portrait else 2.03
+    icon_plane_size = 0.94 if is_portrait else 0.86  # Refined App Icon hero size with generous gap above title
     # Frame center sits 0.0518 * scale below card root; scale matches app_icon.png inner Polaroid size
     ratio = icon_plane_size / 1.20
     icon_card_scale = 0.86 * ratio
@@ -233,7 +235,11 @@ def build_shot_06(
     # -----------------------------------------------------------------------
     # 4. Camera Gentle Ease-Out Settle Straight-On (2520 -> 2880)
     # -----------------------------------------------------------------------
-    cam.location = (0.0, icon_y - 5.25, 1.44)
+    cam_z6 = 1.30 if is_portrait else 1.44
+    cam_dy6_a = 5.15 if is_portrait else 5.25
+    cam_dy6_b = 5.38 if is_portrait else 5.48
+
+    cam.location = (0.0, icon_y - cam_dy6_a, cam_z6)
     cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
     cam.data.lens = 42.0
     cam.keyframe_insert("location", frame=2635)
@@ -241,7 +247,7 @@ def build_shot_06(
     cam.data.keyframe_insert("lens", frame=2635)
     builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(2520, 2635))
 
-    cam.location = (0.0, icon_y - 5.48, 1.44)
+    cam.location = (0.0, icon_y - cam_dy6_b, cam_z6)
     cam.keyframe_insert("location", frame=2880)
     builders.apply_ios_curve(cam, "location", p1=(0.28, 0.25), p2=(0.68, 1.0), frame_range=(2635, 2880))
 
@@ -262,10 +268,10 @@ def build_shot_06(
         text=copy["shot06_title"],
         collection=text_col,
         lang=lang,
-        size=0.25,
+        size=0.27 if is_portrait else 0.25,
         color_hex=config.COLORS["paper_hex"],
         emission_strength=1.30,
-        location=(0.0, icon_y, 1.21),
+        location=(0.0, icon_y, 1.30 if is_portrait else 1.21),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
     s6_obj, s6_fac = builders.create_3d_text(
@@ -276,7 +282,7 @@ def build_shot_06(
         size=0.14,
         color_hex=config.COLORS["amber_hex"],
         emission_strength=1.24,
-        location=(0.0, icon_y, 0.93),
+        location=(0.0, icon_y, 0.94 if is_portrait else 0.93),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
     p6_obj, p6_fac = builders.create_3d_text(
@@ -287,13 +293,21 @@ def build_shot_06(
         size=0.11,
         color_hex=config.COLORS["muted_hex"],
         emission_strength=1.18,
-        location=(0.0, icon_y, 0.69),
+        location=(0.0, icon_y, 0.62 if is_portrait else 0.69),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
 
     builders.attach_text_reveal_aura(
-        t6_obj, text_col, width=3.8, height=1.55, start_f=2655, end_f=2960,
-        warm=True, peak=0.46, hold=0.22, local_offset=(0.0, -0.14, -0.08),
+        t6_obj,
+        text_col,
+        width=3.0 if is_portrait else 3.8,
+        height=1.70 if is_portrait else 1.55,
+        start_f=2655,
+        end_f=2960,
+        warm=True,
+        peak=0.46,
+        hold=0.22,
+        local_offset=(0.0, -0.20, -0.08) if is_portrait else (0.0, -0.14, -0.08),
     )
 
     for fac, start_f in ((t6_fac, 2655), (s6_fac, 2675), (p6_fac, 2695)):
@@ -308,7 +322,7 @@ def build_shot_06(
         img = builders.load_image_cached(badge_path)
         bw, bh = img.size[0], img.size[1]
         aspect = (bw / bh) if (bw > 0 and bh > 0) else 3.0
-        badge_h = 0.27
+        badge_h = 0.28 if is_portrait else 0.27
         badge_w = badge_h * aspect
 
         badge_obj, badge_mat, _, badge_alpha = builders.create_ui_plane(
@@ -317,7 +331,7 @@ def build_shot_06(
             badge_w,
             badge_h,
             end_col,
-            location=(0.0, icon_y, 0.40),
+            location=(0.0, icon_y, 0.30 if is_portrait else 0.40),
         )
         badge_obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
         if hasattr(badge_obj, "visible_shadow"):

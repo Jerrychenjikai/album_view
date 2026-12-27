@@ -23,6 +23,7 @@ OUTPUT_DIR = os.path.join(SCRIPT_DIR, "output")
 # Language & Render Specs
 # ---------------------------------------------------------------------------
 LANG = os.environ.get("LT_LANG", "zh")  # "zh" | "en"
+ORIENTATION = os.environ.get("LT_ORIENTATION", "landscape")  # "landscape" (16:9) | "portrait" (2:3 / 3:2 vertical)
 
 FPS = 60
 TOTAL_FRAMES = 2880  # 48s @ 60fps = exact 24 bars / 96 beats at 120 BPM (30 frames/beat)
@@ -38,6 +39,15 @@ SHOT05_STYLE_INDICES = [0, 1, 3, 6]
 
 RES_FULL = (1920, 1080)
 RES_PREVIEW = (1280, 720)
+RES_PORTRAIT_FULL = (1080, 1620)     # 3:2 vertical (2:3 W:H) 1080p
+RES_PORTRAIT_PREVIEW = (720, 1080)   # 3:2 vertical (2:3 W:H) 720p
+
+
+def get_resolution(mode: str, orientation: str | None = None) -> tuple[int, int]:
+    orient = orientation or ORIENTATION
+    if orient == "portrait":
+        return RES_PORTRAIT_FULL if mode == "full" else RES_PORTRAIT_PREVIEW
+    return RES_FULL if mode == "full" else RES_PREVIEW
 
 # ---------------------------------------------------------------------------
 # Fonts (macOS system paths)
@@ -93,6 +103,8 @@ COPY = {
         "shot04_title": "翻开背面",
         "shot04_sub": "铭记每一次快门与坐标",
         "shot05_pick": "精选三张，一键拼贴分享",
+        "shot05_live": "支持导出实况照片 (Live Photo)",
+        "shot05_live_short": "支持导出 Live Photo 实况",
         "shot05_title": "多种质感画布，随心切换",
         "shot05_styles": ["木桌", "公告板", "相簿", "拍立得"],
         "shot06_title": "光桌 LightTable",
@@ -116,6 +128,8 @@ COPY = {
         "shot04_title": "Flip it over",
         "shot04_sub": "Every shutter, lens,\nand place—preserved.",
         "shot05_pick": "Pick three. Collage and share in a tap.",
+        "shot05_live": "Export as Live Photo",
+        "shot05_live_short": "Export as Live Photo",
         "shot05_title": "Tactile styles, switched at will",
         "shot05_styles": ["Wood Desk", "Pinboard", "Album", "Polaroid"],
         "shot06_title": "LightTable",
@@ -129,8 +143,31 @@ COPY = {
 }
 
 
-def get_copy(lang: str | None = None) -> dict:
-    return COPY[lang or LANG]
+PORTRAIT_COPY_OVERRIDES = {
+    "zh": {
+        "shot05_live": "支持导出实况照片\n(Live Photo)",
+    },
+    "en": {
+        "shot01_title": "Tens of thousands\nof photos",
+        "shot01_sub": "Don't belong trapped\nin a cold grid.",
+        "shot02_title": "Spread your memories\nacross the table",
+        "shot03_title": "Fluid, zoomable\ntimeline",
+        "shot03_sub": "Glide from hours to years\nin a single gesture.",
+        "shot04_sub": "Every shutter, lens, and place—preserved.",
+        "shot05_pick": "Pick three.\nCollage & share in a tap.",
+        "shot05_title": "Tactile styles,\nswitched at will",
+        "shot06_sub": "Where your moments\ngather again.",
+    },
+}
+
+
+def get_copy(lang: str | None = None, orientation: str | None = None) -> dict:
+    l = lang or LANG
+    orient = orientation or ORIENTATION
+    data = dict(COPY[l])
+    if orient == "portrait":
+        data.update(PORTRAIT_COPY_OVERRIDES.get(l, {}))
+    return data
 
 
 def _get_image_pixel_count(path: str) -> int:

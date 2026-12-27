@@ -20,7 +20,9 @@ import builders
 
 def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) -> dict:
     cam = ctx["camera"]
-    copy = config.get_copy(lang)
+    orientation = ctx.get("orientation", "landscape")
+    is_portrait = ctx.get("is_portrait", False)
+    copy = config.get_copy(lang, orientation)
     hero_batch = shot03_state["hero_batch"]
     cards = hero_batch["cards"]
 
@@ -40,6 +42,29 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
     if os.path.exists(back_path):
         builders.attach_polaroid_back(hero_card, back_path, cards_col)
 
+    # 1B. Silently Hide Behind-Camera Foreground Batches (Batches 0..3, y <= 19.76)
+    #     Once the camera swoops up close to Hero Batch 5 (cam.y >= 20.41 at frame 1350),
+    #     Batches 0..3 are strictly behind the lens and never needed again. Hiding them at
+    #     frame 1360 prevents Batch 3 (left of timeline, y=19.76) from photobombing right
+    #     in front of the lens when the camera orbits back-left during Beat 4B!
+    for b in shot02_state["batches"]:
+        if b["id"] in (0, 1, 2, 3):
+            for c in b["cards"]:
+                for obj in (c["photo"], c["frame"], c.get("back")):
+                    if obj is None:
+                        continue
+                    obj.hide_render = False
+                    obj.hide_viewport = False
+                    obj.keyframe_insert("hide_render", frame=1359)
+                    obj.keyframe_insert("hide_viewport", frame=1359)
+                    obj.hide_render = True
+                    obj.hide_viewport = True
+                    obj.keyframe_insert("hide_render", frame=1360)
+                    obj.keyframe_insert("hide_viewport", frame=1360)
+                    builders.set_keyframe_interpolation(obj, "hide_render", interpolation="CONSTANT")
+                    builders.set_keyframe_interpolation(obj, "hide_viewport", interpolation="CONSTANT")
+                c["hidden_at"] = 1360
+
     # 2. DOF Focus Target Empty
     focus_empty = bpy.data.objects.new("Shot04_DOFFocus", None)
     focus_empty.location = (bx, by, base_z)
@@ -51,6 +76,8 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         (0, 16.0),
         (960, 16.0),
         (1050, 5.6),
+        (1275, 5.6),
+        (1350, 4.0),
         (1440, 4.0),
         (1620, 3.2),
         (1675, 1.8),
@@ -119,9 +146,10 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
             rot = (math.radians(90.0), 0.0, 0.0)
         else:
             angle = slot * math.radians(14.0)
-            tx = bx + slot * 0.96
+            fan_dx = 0.68 if is_portrait else 0.96
+            tx = bx + slot * fan_dx
             ty = by + 0.25 + abs(slot) * 0.22
-            tz = base_z + 0.26 + (0.06 if abs(slot) % 2 == 1 else -0.04)
+            tz = base_z + 0.26 + (0.08 if abs(slot) % 2 == 1 else -0.05)
             rot = (math.radians(90.0), math.radians(-slot * 2.5), -angle * 0.85)
 
         cr.location = (tx, ty, tz)
@@ -150,7 +178,7 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
         builders.apply_ios_curve(cr, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1815))
         cr.keyframe_insert("location", frame=2040)
 
-    flip_loc = (bx + 0.56, by - 1.05, base_z + 0.44)
+    flip_loc = (bx, by - 1.15, base_z + 0.26) if is_portrait else (bx + 0.56, by - 1.05, base_z + 0.44)
     hr.location = flip_loc
     hr.rotation_euler = (math.radians(90.0), 0.0, math.radians(180.0))
     hr.keyframe_insert("location", frame=1815)
@@ -174,56 +202,85 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
     focus_empty.keyframe_insert("location", frame=2040)
 
     # 6. Camera Choreography (1440 -> 2040)
-    cam.location = (bx + 0.72, by - 4.35, base_z + 0.45)
-    cam.rotation_euler = (math.radians(87.0), 0.0, math.radians(4.0))
-    cam.data.lens = 42.0
-    cam.keyframe_insert("location", frame=1482)
-    cam.keyframe_insert("rotation_euler", frame=1482)
-    cam.data.keyframe_insert("lens", frame=1482)
-    builders.apply_ios_curve(cam, "location", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.24, 0.88), p2=(0.34, 1.0), frame_range=(1440, 1482))
+    #    Camera ALREADY arrived in Hero Batch close-up at frame 1350 during Shot 03!
+    #    So Beat 4A simply continues a smooth subtle drift straight into the 3 shuffles.
+    if is_portrait:
+        cam.location = (bx, by - 4.50, base_z + 0.50)
+        cam.rotation_euler = (math.radians(87.5), 0.0, 0.0)
+        cam.data.lens = 35.0
+        cam.keyframe_insert("location", frame=1620)
+        cam.keyframe_insert("rotation_euler", frame=1620)
+        cam.data.keyframe_insert("lens", frame=1620)
 
-    cam.location = (bx + 0.62, by - 4.15, base_z + 0.42)
-    cam.rotation_euler = (math.radians(87.5), 0.0, math.radians(3.0))
-    cam.keyframe_insert("location", frame=1620)
-    cam.keyframe_insert("rotation_euler", frame=1620)
-    cam.data.keyframe_insert("lens", frame=1620)
+        cam.location = (bx - 1.35, by - 5.55, base_z + 0.65)
+        cam.rotation_euler = (math.radians(86.0), 0.0, math.radians(-18.0))
+        cam.data.lens = 34.0
+        cam.keyframe_insert("location", frame=1695)
+        cam.keyframe_insert("rotation_euler", frame=1695)
+        cam.data.keyframe_insert("lens", frame=1695)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
+        builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
 
-    cam.location = (bx - 1.85, by - 4.15, base_z + 0.56)
-    cam.rotation_euler = (math.radians(86.0), 0.0, math.radians(-26.0))
-    cam.data.lens = 46.0
-    cam.keyframe_insert("location", frame=1695)
-    cam.keyframe_insert("rotation_euler", frame=1695)
-    cam.data.keyframe_insert("lens", frame=1695)
-    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
+        cam.location = (bx - 1.05, by - 5.60, base_z + 0.62)
+        cam.rotation_euler = (math.radians(86.5), 0.0, math.radians(-14.0))
+        cam.keyframe_insert("location", frame=1755)
+        cam.keyframe_insert("rotation_euler", frame=1755)
+        cam.data.keyframe_insert("lens", frame=1755)
 
-    cam.location = (bx - 1.45, by - 4.20, base_z + 0.52)
-    cam.rotation_euler = (math.radians(86.5), 0.0, math.radians(-20.0))
-    cam.keyframe_insert("location", frame=1755)
-    cam.keyframe_insert("rotation_euler", frame=1755)
-    cam.data.keyframe_insert("lens", frame=1755)
+        cam.location = (bx, by - 5.20, base_z + 0.66)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 38.0
+        cam.keyframe_insert("location", frame=1820)
+        cam.keyframe_insert("rotation_euler", frame=1820)
+        cam.data.keyframe_insert("lens", frame=1820)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+        builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
 
-    cam.location = (bx - 0.15, by - 5.10, base_z + 0.44)
-    cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    cam.data.lens = 45.0
-    cam.keyframe_insert("location", frame=1820)
-    cam.keyframe_insert("rotation_euler", frame=1820)
-    cam.data.keyframe_insert("lens", frame=1820)
-    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
-    builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+        cam.location = (bx, by - 4.95, base_z + 0.66)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.keyframe_insert("location", frame=2040)
+        cam.keyframe_insert("rotation_euler", frame=2040)
+    else:
+        cam.location = (bx + 0.60, by - 4.10, base_z + 0.42)
+        cam.rotation_euler = (math.radians(87.5), 0.0, math.radians(3.0))
+        cam.data.lens = 42.0
+        cam.keyframe_insert("location", frame=1620)
+        cam.keyframe_insert("rotation_euler", frame=1620)
+        cam.data.keyframe_insert("lens", frame=1620)
 
-    cam.location = (bx - 0.15, by - 4.85, base_z + 0.44)
-    cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    cam.keyframe_insert("location", frame=2040)
-    cam.keyframe_insert("rotation_euler", frame=2040)
+        cam.location = (bx - 1.85, by - 4.15, base_z + 0.56)
+        cam.rotation_euler = (math.radians(86.0), 0.0, math.radians(-26.0))
+        cam.data.lens = 46.0
+        cam.keyframe_insert("location", frame=1695)
+        cam.keyframe_insert("rotation_euler", frame=1695)
+        cam.data.keyframe_insert("lens", frame=1695)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
+        builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.86), p2=(0.35, 1.0), frame_range=(1620, 1695))
+
+        cam.location = (bx - 1.45, by - 4.20, base_z + 0.52)
+        cam.rotation_euler = (math.radians(86.5), 0.0, math.radians(-20.0))
+        cam.keyframe_insert("location", frame=1755)
+        cam.keyframe_insert("rotation_euler", frame=1755)
+        cam.data.keyframe_insert("lens", frame=1755)
+
+        cam.location = (bx - 0.15, by - 5.10, base_z + 0.44)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 45.0
+        cam.keyframe_insert("location", frame=1820)
+        cam.keyframe_insert("rotation_euler", frame=1820)
+        cam.data.keyframe_insert("lens", frame=1820)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+        builders.apply_ios_curve(cam, "rotation_euler", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.90), p2=(0.32, 1.0), frame_range=(1755, 1820))
+
+        cam.location = (bx - 0.15, by - 4.85, base_z + 0.44)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.keyframe_insert("location", frame=2040)
+        cam.keyframe_insert("rotation_euler", frame=2040)
 
     key_obj = ctx["key_light"]
     key_l = key_obj.data
-    key_l.energy = 620.0
-    key_l.keyframe_insert("energy", frame=1440)
     key_l.energy = 320.0
     key_l.keyframe_insert("energy", frame=1620)
     key_l.energy = 260.0
@@ -237,55 +294,103 @@ def build_shot_04(ctx: dict, shot02_state: dict, shot03_state: dict, lang: str) 
     key_obj.keyframe_insert("location", frame=2040)
 
     # 7. Shot 04 Upright 3D Copy (Generous Dwell + Extended Beat 4C + Warm Blooming Halos!)
-    swipe_obj, swipe_fac = builders.create_3d_text(
-        name="Shot04_SwipeText",
-        text=copy["shot04_swipe"],
-        collection=text_col,
-        lang=lang,
-        size=0.145,
-        color_hex=config.COLORS["paper_hex"],
-        emission_strength=1.28,
-        location=(bx + 0.72, by - 0.10, base_z + 0.32),
-        rotation=(math.radians(90.0), 0.0, math.radians(3.0)),
-        align_x="LEFT",
-    )
-    builders.attach_text_reveal_aura(
-        swipe_obj, text_col, width=2.2, height=0.85, start_f=1465, end_f=1615,
-        warm=True, peak=0.58, hold=0.28, local_offset=(0.72, 0.0, -0.06),
-    )
+    if is_portrait:
+        swipe_obj, swipe_fac = builders.create_3d_text(
+            name="Shot04_SwipeText",
+            text=copy["shot04_swipe"],
+            collection=text_col,
+            lang=lang,
+            size=0.18,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.28,
+            location=(bx, by - 0.10, base_z + 1.32),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="CENTER",
+        )
+        builders.attach_text_reveal_aura(
+            swipe_obj, text_col, width=2.7, height=1.1, start_f=1465, end_f=1615,
+            warm=True, peak=0.58, hold=0.28, local_offset=(0.0, 0.0, -0.06),
+        )
+    else:
+        swipe_obj, swipe_fac = builders.create_3d_text(
+            name="Shot04_SwipeText",
+            text=copy["shot04_swipe"],
+            collection=text_col,
+            lang=lang,
+            size=0.145,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.28,
+            location=(bx + 0.72, by - 0.10, base_z + 0.32),
+            rotation=(math.radians(90.0), 0.0, math.radians(3.0)),
+            align_x="LEFT",
+        )
+        builders.attach_text_reveal_aura(
+            swipe_obj, text_col, width=2.2, height=0.85, start_f=1465, end_f=1615,
+            warm=True, peak=0.58, hold=0.28, local_offset=(0.72, 0.0, -0.06),
+        )
     for f, val in [(0, 0.0), (1465, 0.0), (1485, 1.0), (1595, 1.0), (1615, 0.0)]:
         swipe_fac.default_value = val
         swipe_fac.keyframe_insert("default_value", frame=f)
 
     # Beat 4C: Extended 4.30s dwell (1778 -> 2036, +61% total / +90% full-opacity!) + warm halo
-    flip_t_obj, flip_t_fac = builders.create_3d_text(
-        name="Shot04_FlipTitle",
-        text=copy["shot04_title"],
-        collection=text_col,
-        lang=lang,
-        size=0.22,
-        color_hex=config.COLORS["paper_hex"],
-        emission_strength=1.30,
-        location=(bx - 0.18, by - 1.05, base_z + 0.58),
-        rotation=(math.radians(90.0), 0.0, 0.0),
-        align_x="RIGHT",
-    )
-    flip_s_obj, flip_s_fac = builders.create_3d_text(
-        name="Shot04_FlipSubtitle",
-        text=copy["shot04_sub"],
-        collection=text_col,
-        lang=lang,
-        size=0.105,
-        color_hex=config.COLORS["amber_hex"],
-        emission_strength=1.25,
-        location=(bx - 0.18, by - 1.05, base_z + 0.32),
-        rotation=(math.radians(90.0), 0.0, 0.0),
-        align_x="RIGHT",
-    )
-    builders.attach_text_reveal_aura(
-        flip_t_obj, text_col, width=2.4, height=1.2, start_f=1778, end_f=2036,
-        warm=True, peak=0.58, hold=0.28, local_offset=(-0.62, -0.14, -0.08),
-    )
+    if is_portrait:
+        flip_t_obj, flip_t_fac = builders.create_3d_text(
+            name="Shot04_FlipTitle",
+            text=copy["shot04_title"],
+            collection=text_col,
+            lang=lang,
+            size=0.25,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.30,
+            location=(bx, by - 1.15, base_z + 1.54),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="CENTER",
+        )
+        flip_s_obj, flip_s_fac = builders.create_3d_text(
+            name="Shot04_FlipSubtitle",
+            text=copy["shot04_sub"],
+            collection=text_col,
+            lang=lang,
+            size=0.108,
+            color_hex=config.COLORS["amber_hex"],
+            emission_strength=1.25,
+            location=(bx, by - 1.15, base_z + 1.24),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="CENTER",
+        )
+        builders.attach_text_reveal_aura(
+            flip_t_obj, text_col, width=2.7, height=1.25, start_f=1778, end_f=2036,
+            warm=True, peak=0.58, hold=0.28, local_offset=(0.0, -0.15, -0.08),
+        )
+    else:
+        flip_t_obj, flip_t_fac = builders.create_3d_text(
+            name="Shot04_FlipTitle",
+            text=copy["shot04_title"],
+            collection=text_col,
+            lang=lang,
+            size=0.22,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.30,
+            location=(bx - 0.18, by - 1.05, base_z + 0.58),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="RIGHT",
+        )
+        flip_s_obj, flip_s_fac = builders.create_3d_text(
+            name="Shot04_FlipSubtitle",
+            text=copy["shot04_sub"],
+            collection=text_col,
+            lang=lang,
+            size=0.105,
+            color_hex=config.COLORS["amber_hex"],
+            emission_strength=1.25,
+            location=(bx - 0.18, by - 1.05, base_z + 0.32),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="RIGHT",
+        )
+        builders.attach_text_reveal_aura(
+            flip_t_obj, text_col, width=2.4, height=1.2, start_f=1778, end_f=2036,
+            warm=True, peak=0.58, hold=0.28, local_offset=(-0.62, -0.14, -0.08),
+        )
 
     for fac, start_f in ((flip_t_fac, 1778), (flip_s_fac, 1790)):
         for f, val in [(0, 0.0), (start_f, 0.0), (start_f + 20, 1.0), (2016, 1.0), (2036, 0.0)]:

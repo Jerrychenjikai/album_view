@@ -465,6 +465,68 @@ def prepare_app_icon() -> None:
         rgba.save(out_path, "PNG")
 
 
+def draw_live_photo_badges() -> None:
+    """Generate crisp 2x-supersampled Apple-style frosted Live Photo pill badges
+    for Shot 05 (concentric solid + dotted ring glyph + LIVE / 实况 label)."""
+    import math
+
+    specs = [
+        ("zh", "live_badge_zh.png", "实况 · LIVE", 560, 128),
+        ("en", "live_badge_en.png", "LIVE", 340, 128),
+    ]
+    for lang, fname, label, out_w, out_h in specs:
+        scale = 2
+        w, h = out_w * scale, out_h * scale
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+
+        # Frosted dark-espresso glass pill with warm cream-amber hairline border
+        pad = 6 * scale
+        radius = (h - pad * 2) // 2
+        draw.rounded_rectangle(
+            [pad, pad, w - pad, h - pad],
+            radius=radius,
+            fill=(26, 22, 18, 222),
+            outline=(235, 178, 96, 210),
+            width=3 * scale,
+        )
+
+        # Authentic iOS Live Photo concentric circles icon on the left
+        cx = pad + radius + 4 * scale
+        cy = h // 2
+        icon_col = (243, 239, 228, 250)
+        accent_col = (224, 154, 69, 255)
+
+        # Center dot
+        r_dot = 7 * scale
+        draw.ellipse([cx - r_dot, cy - r_dot, cx + r_dot, cy + r_dot], fill=accent_col)
+        # Inner solid ring
+        r_in = 17 * scale
+        draw.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], outline=icon_col, width=3 * scale)
+        # Outer dotted ring (12 crisp dots)
+        r_out = 28 * scale
+        dot_r = 2.6 * scale
+        for k in range(12):
+            ang = (2.0 * math.pi * k) / 12.0
+            dx = cx + math.cos(ang) * r_out
+            dy = cy + math.sin(ang) * r_out
+            draw.ellipse([dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r], fill=icon_col)
+
+        # Crisp label text
+        font = load_font(lang, 44 * scale, bold=True)
+        bbox = draw.textbbox((0, 0), label, font=font)
+        tw = bbox[2] - bbox[0]
+        th = bbox[3] - bbox[1]
+        text_area_left = cx + r_out + 18 * scale
+        text_area_right = w - pad - 24 * scale
+        tx = text_area_left + max(0, (text_area_right - text_area_left - tw) / 2)
+        ty = cy - th / 2 - bbox[1]
+        draw.text((tx, ty), label, fill=(243, 239, 228, 255), font=font)
+
+        final = img.resize((out_w, out_h), Image.Resampling.LANCZOS)
+        final.save(os.path.join(config.GENERATED_DIR, fname), "PNG")
+
+
 def main() -> None:
     for lang in ("zh", "en"):
         draw_macos_finder(lang, os.path.join(config.GENERATED_DIR, f"finder_{lang}.png"))
@@ -475,7 +537,8 @@ def main() -> None:
     prepare_app_store_badge()
     prepare_app_icon()
     draw_text_halos()
-    print("Generated all promo textures (UI, EXIF, social, styles, badge, app_icon, halos) in:", config.GENERATED_DIR)
+    draw_live_photo_badges()
+    print("Generated all promo textures (UI, EXIF, social, styles, badge, app_icon, halos, live_badges) in:", config.GENERATED_DIR)
 
 
 if __name__ == "__main__":

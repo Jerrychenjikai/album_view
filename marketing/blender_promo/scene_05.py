@@ -80,7 +80,9 @@ def _make_canvas_material(name: str, img_path: str):
 
 def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_state: dict, lang: str) -> dict:
     cam = ctx["camera"]
-    copy = config.get_copy(lang)
+    orientation = ctx.get("orientation", "landscape")
+    is_portrait = ctx.get("is_portrait", False)
+    copy = config.get_copy(lang, orientation)
     hero_batch = shot03_state["hero_batch"]
     cards = hero_batch["cards"]
     order = shot04_state["order"]
@@ -142,7 +144,7 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
         r.keyframe_insert("location", frame=t_gather_end)
         r.keyframe_insert("rotation_euler", frame=t_gather_end)
         builders.apply_ios_curve(r, "location", frame_range=(t_gather_start, t_gather_end))
-        r.keyframe_insert("location", frame=2315)
+        r.keyframe_insert("location", frame=2277)
 
     # -----------------------------------------------------------------------
     # 2. Build ONLY the 4 Curated Tactile Share Canvases (Wood Desk, Pinboard, Album, Polaroid)
@@ -221,6 +223,55 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
         phone_alpha.inputs[1].keyframe_insert("default_value", frame=f)
 
     # -----------------------------------------------------------------------
+    # 3B. Frosted Apple-Style Live Photo Pill Badge on Top-Left of Share Canvas
+    #     Emphasizes Live Photo export across both Beat 5A and Beat 5B!
+    # -----------------------------------------------------------------------
+    live_badge_path = os.path.join(config.GENERATED_DIR, f"live_badge_{lang}.png")
+    live_badge_obj = None
+    if os.path.exists(live_badge_path):
+        lb_img = builders.load_image_cached(live_badge_path)
+        lb_aspect = (lb_img.size[0] / lb_img.size[1]) if (lb_img.size[0] > 0 and lb_img.size[1] > 0) else 2.65
+        lb_h = 0.21
+        lb_w = lb_h * lb_aspect
+        lb_x = share_x - canvas_w * 0.5 + lb_w * 0.5 + 0.11
+        lb_z = share_z + canvas_h * 0.5 - lb_h * 0.5 - 0.11
+
+        live_badge_obj, lb_mat, _, lb_alpha = builders.create_ui_plane(
+            "Shot05_LiveBadge",
+            live_badge_path,
+            lb_w,
+            lb_h,
+            fx_col,
+            location=(lb_x, share_y - 0.068, lb_z),
+        )
+        live_badge_obj.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        if hasattr(live_badge_obj, "visible_shadow"):
+            live_badge_obj.visible_shadow = False
+
+        nt = lb_mat.node_tree
+        bsdf = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        hsv = nt.nodes.get("HSV")
+        if hsv:
+            hsv.inputs["Value"].default_value = 1.0
+        if bsdf and hsv and "Emission Color" in bsdf.inputs and "Emission Strength" in bsdf.inputs:
+            nt.links.new(hsv.outputs["Color"], bsdf.inputs["Emission Color"])
+            bsdf.inputs["Emission Strength"].default_value = 0.72
+
+        for f, val in [(0, 0.0), (2102, 0.0), (2120, 1.0), (2518, 1.0), (2542, 0.0)]:
+            lb_alpha.inputs[1].default_value = val
+            lb_alpha.inputs[1].keyframe_insert("default_value", frame=f)
+
+        # Snappy iOS spring pop on entrance + subtle breathing pulse on style cuts
+        live_badge_obj.scale = (0.72, 0.72, 1.0)
+        live_badge_obj.keyframe_insert("scale", frame=2102)
+        live_badge_obj.scale = (1.0, 1.0, 1.0)
+        live_badge_obj.keyframe_insert("scale", frame=2126)
+        builders.set_keyframe_interpolation(
+            live_badge_obj, data_path_substr="scale", frame=2102, interpolation="BACK", easing="EASE_OUT"
+        )
+        live_badge_obj.keyframe_insert("scale", frame=2542)
+
+    # -----------------------------------------------------------------------
     # 4. Camera Choreography (Beat 5A Pull-Back -> Beat 5B Hero Push-In)
     # -----------------------------------------------------------------------
     focus_empty.location = (share_x, share_y, share_z)
@@ -231,34 +282,64 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
         cam.data.dof.aperture_fstop = fstop
         cam.data.dof.keyframe_insert("aperture_fstop", frame=f)
 
-    cam.location = (share_x + 1.05, share_y - 9.8, phone_z + 0.15)
-    cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    cam.data.lens = 35.0
-    cam.keyframe_insert("location", frame=2122)
-    cam.keyframe_insert("rotation_euler", frame=2122)
-    cam.data.keyframe_insert("lens", frame=2122)
-    builders.apply_ios_curve(cam, "location", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
+    if is_portrait:
+        cam.location = (share_x, share_y - 7.55, phone_z + 0.72)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 32.0
+        cam.keyframe_insert("location", frame=2122)
+        cam.keyframe_insert("rotation_euler", frame=2122)
+        cam.data.keyframe_insert("lens", frame=2122)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
 
-    cam.location = (share_x + 0.95, share_y - 9.5, phone_z + 0.18)
-    cam.keyframe_insert("location", frame=2240)
-    cam.data.keyframe_insert("lens", frame=2240)
+        cam.location = (share_x, share_y - 7.35, phone_z + 0.74)
+        cam.keyframe_insert("location", frame=2240)
+        cam.data.keyframe_insert("lens", frame=2240)
 
-    # Beat 5B push onto centered 3:2 share canvas (2240 -> 2280)
-    cam.location = (share_x, share_y - 5.15, share_z + 0.08)
-    cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
-    cam.data.lens = 40.0
-    cam.keyframe_insert("location", frame=2280)
-    cam.keyframe_insert("rotation_euler", frame=2280)
-    cam.data.keyframe_insert("lens", frame=2280)
-    builders.apply_ios_curve(cam, "location", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
-    builders.apply_ios_curve(cam.data, "lens", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
+        # Beat 5B push onto centered 3:2 share canvas (2240 -> 2280)
+        cam.location = (share_x, share_y - 5.45, share_z + 0.08)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 40.0
+        cam.keyframe_insert("location", frame=2280)
+        cam.keyframe_insert("rotation_euler", frame=2280)
+        cam.data.keyframe_insert("lens", frame=2280)
+        builders.apply_ios_curve(cam, "location", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
 
-    # Slow taut push-in (1.0x -> 1.06x) across the 4 style cuts (2280 -> 2520)
-    cam.location = (share_x, share_y - 4.82, share_z + 0.08)
-    cam.keyframe_insert("location", frame=2520)
-    cam.keyframe_insert("rotation_euler", frame=2520)
-    cam.data.keyframe_insert("lens", frame=2520)
+        # Slow taut push-in across the 4 style cuts (2280 -> 2520)
+        cam.location = (share_x, share_y - 5.10, share_z + 0.08)
+        cam.keyframe_insert("location", frame=2520)
+        cam.keyframe_insert("rotation_euler", frame=2520)
+        cam.data.keyframe_insert("lens", frame=2520)
+    else:
+        cam.location = (share_x + 1.05, share_y - 9.8, phone_z + 0.15)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 35.0
+        cam.keyframe_insert("location", frame=2122)
+        cam.keyframe_insert("rotation_euler", frame=2122)
+        cam.data.keyframe_insert("lens", frame=2122)
+        builders.apply_ios_curve(cam, "location", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.22, 0.88), p2=(0.32, 1.0), frame_range=(2040, 2122))
+
+        cam.location = (share_x + 0.95, share_y - 9.5, phone_z + 0.18)
+        cam.keyframe_insert("location", frame=2240)
+        cam.data.keyframe_insert("lens", frame=2240)
+
+        # Beat 5B push onto centered 3:2 share canvas (2240 -> 2280)
+        cam.location = (share_x, share_y - 5.15, share_z + 0.08)
+        cam.rotation_euler = (math.radians(90.0), 0.0, 0.0)
+        cam.data.lens = 40.0
+        cam.keyframe_insert("location", frame=2280)
+        cam.keyframe_insert("rotation_euler", frame=2280)
+        cam.data.keyframe_insert("lens", frame=2280)
+        builders.apply_ios_curve(cam, "location", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
+        builders.apply_ios_curve(cam.data, "lens", p1=(0.20, 0.92), p2=(0.30, 1.0), frame_range=(2240, 2280))
+
+        # Slow taut push-in (1.0x -> 1.06x) across the 4 style cuts (2280 -> 2520)
+        cam.location = (share_x, share_y - 4.82, share_z + 0.08)
+        cam.keyframe_insert("location", frame=2520)
+        cam.keyframe_insert("rotation_euler", frame=2520)
+        cam.data.keyframe_insert("lens", frame=2520)
 
     key_obj = ctx["key_light"]
     key_obj.location = (share_x, share_y - 5.5, 4.2)
@@ -296,46 +377,116 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
         scrim_fac.default_value = val
         scrim_fac.keyframe_insert("default_value", frame=f)
 
-    # Beat 5A copy (2.5s dwell: 2085 -> 2238 + warm blooming halo!)
-    pick_obj, pick_fac = builders.create_3d_text(
-        name="Shot05_PickText",
-        text=copy["shot05_pick"],
-        collection=text_col,
-        lang=lang,
-        size=0.28,
-        color_hex=config.COLORS["paper_hex"],
-        emission_strength=1.30,
-        location=(share_x + 1.85, share_y - 0.08, share_z + 0.65),
-        rotation=(math.radians(90.0), 0.0, 0.0),
-        align_x="LEFT",
-    )
-    builders.attach_text_reveal_aura(
-        pick_obj, text_col, width=4.2, height=1.5, start_f=2085, end_f=2238,
-        warm=True, peak=0.58, hold=0.28, local_offset=(1.55, 0.0, -0.08),
-    )
-    for f, val in [(0, 0.0), (2085, 0.0), (2108, 1.0), (2216, 1.0), (2238, 0.0)]:
-        pick_fac.default_value = val
-        pick_fac.keyframe_insert("default_value", frame=f)
+    # Beat 5A copy + dedicated amber Live Photo callout (2.5s dwell: 2085 -> 2238)
+    if is_portrait:
+        pick_obj, pick_fac = builders.create_3d_text(
+            name="Shot05_PickText",
+            text=copy["shot05_pick"],
+            collection=text_col,
+            lang=lang,
+            size=0.30,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.30,
+            location=(share_x, share_y - 0.08, phone_z + 3.45),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="CENTER",
+        )
+        live_obj, live_fac = builders.create_3d_text(
+            name="Shot05_LiveCallout",
+            text=copy["shot05_live"],
+            collection=text_col,
+            lang=lang,
+            size=0.22,
+            color_hex=config.COLORS["amber_hex"],
+            emission_strength=1.32,
+            location=(share_x, share_y - 0.08, phone_z + 2.82),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="CENTER",
+        )
+        builders.attach_text_reveal_aura(
+            pick_obj, text_col, width=4.6, height=1.95, start_f=2085, end_f=2238,
+            warm=True, peak=0.58, hold=0.28, local_offset=(0.0, -0.32, -0.08),
+        )
+    else:
+        pick_obj, pick_fac = builders.create_3d_text(
+            name="Shot05_PickText",
+            text=copy["shot05_pick"],
+            collection=text_col,
+            lang=lang,
+            size=0.26,
+            color_hex=config.COLORS["paper_hex"],
+            emission_strength=1.30,
+            location=(share_x + 1.85, share_y - 0.08, share_z + 0.78),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="LEFT",
+        )
+        live_obj, live_fac = builders.create_3d_text(
+            name="Shot05_LiveCallout",
+            text=copy["shot05_live"],
+            collection=text_col,
+            lang=lang,
+            size=0.21,
+            color_hex=config.COLORS["amber_hex"],
+            emission_strength=1.32,
+            location=(share_x + 1.85, share_y - 0.08, share_z + 0.34),
+            rotation=(math.radians(90.0), 0.0, 0.0),
+            align_x="LEFT",
+        )
+        builders.attach_text_reveal_aura(
+            pick_obj, text_col, width=4.5, height=1.8, start_f=2085, end_f=2238,
+            warm=True, peak=0.58, hold=0.28, local_offset=(1.60, -0.22, -0.08),
+        )
+    for fac, start_f in ((pick_fac, 2085), (live_fac, 2098)):
+        for f, val in [(0, 0.0), (start_f, 0.0), (start_f + 22, 1.0), (2216, 1.0), (2238, 0.0)]:
+            fac.default_value = val
+            fac.keyframe_insert("default_value", frame=f)
 
     # Beat 5B fixed headline ("多种质感画布，随心切换") + warm blooming halo
+    t5_z = (share_z + 1.38) if is_portrait else (share_z + 1.12)
     t5_obj, t5_fac = builders.create_3d_text(
         name="Shot05_MainTitle",
         text=copy["shot05_title"],
         collection=text_col,
         lang=lang,
-        size=0.22,
+        size=0.25 if is_portrait else 0.22,
         color_hex=config.COLORS["paper_hex"],
         emission_strength=1.30,
-        location=(share_x, share_y - 0.06, share_z + 1.12),
+        location=(share_x, share_y - 0.06, t5_z),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
     builders.attach_text_reveal_aura(
-        t5_obj, text_col, width=3.4, height=1.1, start_f=2275, end_f=2520,
-        warm=True, peak=0.56, hold=0.26, local_offset=(0.0, 0.0, -0.06),
+        t5_obj,
+        text_col,
+        width=3.2 if is_portrait else 3.4,
+        height=1.35 if is_portrait else 1.1,
+        start_f=2275,
+        end_f=2520,
+        warm=True,
+        peak=0.56,
+        hold=0.26,
+        local_offset=(0.0, 0.0, -0.06),
     )
     for f, val in [(0, 0.0), (2275, 0.0), (2296, 1.0), (2500, 1.0), (2520, 0.0)]:
         t5_fac.default_value = val
         t5_fac.keyframe_insert("default_value", frame=f)
+
+    # Bottom-left persistent Live Photo export footer (balanced opposite style tags!)
+    footer_z = (share_z - 1.12) if is_portrait else (share_z - 1.04)
+    live_foot_obj, live_foot_fac = builders.create_3d_text(
+        name="Shot05_LiveFooter",
+        text=copy["shot05_live_short"],
+        collection=text_col,
+        lang=lang,
+        size=0.145,
+        color_hex=config.COLORS["paper_hex"],
+        emission_strength=1.24,
+        location=(share_x - 1.34, share_y - 0.06, footer_z),
+        rotation=(math.radians(90.0), 0.0, 0.0),
+        align_x="LEFT",
+    )
+    for f, val in [(0, 0.0), (2278, 0.0), (2298, 1.0), (2500, 1.0), (2520, 0.0)]:
+        live_foot_fac.default_value = val
+        live_foot_fac.keyframe_insert("default_value", frame=f)
 
     # Clean style name tags (NO counter like "01/07" — just "木桌", "公告板", "相簿", "拍立得"!)
     style_names = copy["shot05_styles"]
@@ -350,7 +501,7 @@ def build_shot_05(ctx: dict, shot02_state: dict, shot03_state: dict, shot04_stat
             size=0.16,
             color_hex=config.COLORS["amber_hex"],
             emission_strength=1.32,
-            location=(share_x + 1.34, share_y - 0.06, share_z - 1.04),
+            location=(share_x + 1.34, share_y - 0.06, footer_z),
             rotation=(math.radians(90.0), 0.0, 0.0),
             align_x="RIGHT",
         )

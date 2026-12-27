@@ -21,7 +21,9 @@ import builders
 
 def build_shot_01(ctx: dict, lang: str) -> dict:
     cam = ctx["camera"]
-    copy = config.get_copy(lang)
+    orientation = ctx.get("orientation", "landscape")
+    is_portrait = ctx.get("is_portrait", False)
+    copy = config.get_copy(lang, orientation)
     photos = config.list_photos()
     if not photos:
         raise RuntimeError(f"No photos found in {config.PHOTOS_DIR}")
@@ -31,24 +33,34 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
     text_col = builders.get_or_create_collection("TextOverlays")
 
     # -----------------------------------------------------------------------
-    # 1. Side-by-Side iPhone Photos (left) & macOS Finder (right) at Z = 0
+    # 1. iPhone Photos & macOS Finder Backdrops at Z = 0
+    #    Landscape: side-by-side; Portrait (3:2 vertical): stacked vertically!
     # -----------------------------------------------------------------------
     iphone_path = os.path.join(config.GENERATED_DIR, f"iphone_{lang}.png")
     finder_path = os.path.join(config.GENERATED_DIR, f"finder_{lang}.png")
 
-    phone_h = 3.4
-    phone_w = phone_h * (680.0 / 1360.0)
-    phone_x = -2.45
+    if is_portrait:
+        finder_h = 2.75
+        finder_w = finder_h * (1600.0 / 1040.0)
+        finder_x, finder_y = 0.0, 1.55
 
-    finder_h = 3.4
-    finder_w = finder_h * (1600.0 / 1040.0)
-    finder_x = 1.32
+        phone_h = 3.10
+        phone_w = phone_h * (680.0 / 1360.0)
+        phone_x, phone_y = 0.0, -1.75
+    else:
+        phone_h = 3.4
+        phone_w = phone_h * (680.0 / 1360.0)
+        phone_x, phone_y = -2.45, 0.0
+
+        finder_h = 3.4
+        finder_w = finder_h * (1600.0 / 1040.0)
+        finder_x, finder_y = 1.32, 0.0
 
     phone_obj, _, phone_hsv, phone_alpha = builders.create_ui_plane(
-        "iPhone_Backdrop", iphone_path, phone_w, phone_h, ui_col, location=(phone_x, 0.0, 0.0)
+        "iPhone_Backdrop", iphone_path, phone_w, phone_h, ui_col, location=(phone_x, phone_y, 0.0)
     )
     finder_obj, _, finder_hsv, finder_alpha = builders.create_ui_plane(
-        "Finder_Backdrop", finder_path, finder_w, finder_h, ui_col, location=(finder_x, 0.0, 0.0)
+        "Finder_Backdrop", finder_path, finder_w, finder_h, ui_col, location=(finder_x, finder_y, 0.0)
     )
 
     for hsv in (phone_hsv, finder_hsv):
@@ -86,8 +98,8 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
 
     f_left = finder_x - finder_w * 0.5 + finder_w * (342.0 / 1600.0)
     f_right = finder_x - finder_w * 0.5 + finder_w * (1568.0 / 1600.0)
-    f_top = finder_h * 0.5 - finder_h * (126.0 / 1040.0)
-    f_bot = finder_h * 0.5 - finder_h * (966.0 / 1040.0)
+    f_top = finder_y + finder_h * 0.5 - finder_h * (126.0 / 1040.0)
+    f_bot = finder_y + finder_h * 0.5 - finder_h * (966.0 / 1040.0)
     f_dx = (f_right - f_left) / finder_cols
     f_dy = (f_top - f_bot) / finder_rows
     f_tile = min(f_dx, f_dy) * 0.88
@@ -105,8 +117,8 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
 
     p_left = phone_x - phone_w * 0.5 + phone_w * (36.0 / 680.0)
     p_right = phone_x - phone_w * 0.5 + phone_w * (644.0 / 680.0)
-    p_top = phone_h * 0.5 - phone_h * (218.0 / 1360.0)
-    p_bot = phone_h * 0.5 - phone_h * (1190.0 / 1360.0)
+    p_top = phone_y + phone_h * 0.5 - phone_h * (218.0 / 1360.0)
+    p_bot = phone_y + phone_h * 0.5 - phone_h * (1190.0 / 1360.0)
     p_dx = (p_right - p_left) / p_cols
     p_dy = (p_top - p_bot) / p_rows
     p_tile = min(p_dx, p_dy) * 0.90
@@ -138,8 +150,8 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
         frame_obj.keyframe_insert("scale", frame=0)
 
         if i == 0:
-            root.location = (0.28, 0.0, 0.12)
-            root.scale = (3.2, 3.2, 1.0)
+            root.location = (0.0, 0.0, 0.12) if is_portrait else (0.28, 0.0, 0.12)
+            root.scale = (3.4, 3.4, 1.0) if is_portrait else (3.2, 3.2, 1.0)
             root.rotation_euler = (0.0, 0.0, 0.0)
             root.keyframe_insert("location", frame=0)
             root.keyframe_insert("scale", frame=0)
@@ -190,17 +202,30 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
     cam.keyframe_insert("rotation_euler", frame=0)
     cam.keyframe_insert("rotation_euler", frame=420)
 
-    cam.location = (0.28, 0.0, 3.35)
-    cam.keyframe_insert("location", frame=0)
-    cam.location = (0.28, 0.0, 3.50)
-    cam.keyframe_insert("location", frame=75)
+    if is_portrait:
+        cam.location = (0.0, 0.0, 3.55)
+        cam.keyframe_insert("location", frame=0)
+        cam.location = (0.0, 0.0, 3.70)
+        cam.keyframe_insert("location", frame=75)
 
-    cam.location = (0.28, 0.0, 20.6)
-    cam.keyframe_insert("location", frame=205)
-    builders.apply_ios_curve(cam, "location", p1=(0.24, 0.90), p2=(0.35, 1.0), frame_range=(75, 205))
+        cam.location = (0.0, -0.18, 17.8)
+        cam.keyframe_insert("location", frame=205)
+        builders.apply_ios_curve(cam, "location", p1=(0.24, 0.90), p2=(0.35, 1.0), frame_range=(75, 205))
 
-    cam.location = (0.28, 0.0, 21.8)
-    cam.keyframe_insert("location", frame=420)
+        cam.location = (0.0, -0.18, 18.8)
+        cam.keyframe_insert("location", frame=420)
+    else:
+        cam.location = (0.28, 0.0, 3.35)
+        cam.keyframe_insert("location", frame=0)
+        cam.location = (0.28, 0.0, 3.50)
+        cam.keyframe_insert("location", frame=75)
+
+        cam.location = (0.28, 0.0, 20.6)
+        cam.keyframe_insert("location", frame=205)
+        builders.apply_ios_curve(cam, "location", p1=(0.24, 0.90), p2=(0.35, 1.0), frame_range=(75, 205))
+
+        cam.location = (0.28, 0.0, 21.8)
+        cam.keyframe_insert("location", frame=420)
 
     # -----------------------------------------------------------------------
     # 4. Shot 01 3D Text Overlay (3.0s dwell: 195 -> 385, with soft cool halo!)
@@ -208,13 +233,14 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
     scrim_mesh = bpy.data.meshes.new("Shot01_ScrimMesh")
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5)
+    scrim_w, scrim_h = (7.2, 10.0) if is_portrait else (12.0, 7.0)
     for v in bm.verts:
-        v.co.x *= 12.0
-        v.co.y *= 7.0
+        v.co.x *= scrim_w
+        v.co.y *= scrim_h
     bm.to_mesh(scrim_mesh)
     bm.free()
     scrim = bpy.data.objects.new("Shot01_Scrim", scrim_mesh)
-    scrim.location = (0.28, 0.0, 0.35)
+    scrim.location = (0.0, -0.18, 0.35) if is_portrait else (0.28, 0.0, 0.35)
     if hasattr(scrim, "visible_shadow"):
         scrim.visible_shadow = False
     builders.link_obj(scrim, text_col)
@@ -242,31 +268,44 @@ def build_shot_01(ctx: dict, lang: str) -> dict:
         scrim_fac.default_value = val
         scrim_fac.keyframe_insert("default_value", frame=f)
 
+    t1_size = 0.42 if is_portrait else 0.58
+    t2_size = 0.25 if is_portrait else 0.34
+    t1_loc = (0.0, 0.42, 0.55) if is_portrait else (0.28, 0.34, 0.55)
+    t2_loc = (0.0, -0.52, 0.55) if is_portrait else (0.28, -0.32, 0.55)
+
     t1_obj, t1_fac = builders.create_3d_text(
         name="Shot01_Title",
         text=copy["shot01_title"],
         collection=text_col,
         lang=lang,
-        size=0.58,
+        size=t1_size,
         color_hex="#FFFFFF",
         emission_strength=1.35,
-        location=(0.28, 0.34, 0.55),
+        location=t1_loc,
     )
     t2_obj, t2_fac = builders.create_3d_text(
         name="Shot01_Subtitle",
         text=copy["shot01_sub"],
         collection=text_col,
         lang=lang,
-        size=0.34,
+        size=t2_size,
         color_hex="#D8DCE4",
         emission_strength=1.18,
-        location=(0.28, -0.32, 0.55),
+        location=t2_loc,
     )
 
     # Attention-guiding radial cool spotlight behind Shot 01 title block
     builders.attach_text_reveal_aura(
-        t1_obj, text_col, width=7.2, height=3.2, start_f=195, end_f=390,
-        warm=False, peak=0.44, hold=0.22, local_offset=(0.0, -0.30, -0.06),
+        t1_obj,
+        text_col,
+        width=4.6 if is_portrait else 7.2,
+        height=3.4 if is_portrait else 3.2,
+        start_f=195,
+        end_f=390,
+        warm=False,
+        peak=0.44,
+        hold=0.22,
+        local_offset=(0.0, -0.45, -0.06) if is_portrait else (0.0, -0.30, -0.06),
     )
 
     for fac, start_f in ((t1_fac, 195), (t2_fac, 210)):

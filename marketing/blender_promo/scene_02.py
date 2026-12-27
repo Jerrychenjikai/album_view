@@ -20,7 +20,9 @@ import builders
 
 def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
     cam = ctx["camera"]
-    copy = config.get_copy(lang)
+    orientation = ctx.get("orientation", "landscape")
+    is_portrait = ctx.get("is_portrait", False)
+    copy = config.get_copy(lang, orientation)
     cards = shot01_state["cards"]
 
     desk_col = builders.get_or_create_collection("LightTable_Desk")
@@ -114,10 +116,12 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
     ]
     day_span = table["day_span"]
 
+    bx_scale = 0.65 if is_portrait else 1.0
     card_targets: list[tuple[int, float, float, int]] = []
     batches: list[dict] = []
     batch_counts: list[int] = []
-    for b_idx, (d_idx, frac, bx, count) in enumerate(batch_specs):
+    for b_idx, (d_idx, frac, bx_raw, count) in enumerate(batch_specs):
+        bx = 1.92 if (is_portrait and b_idx == 4) else (bx_raw * bx_scale)
         by = day_starts[d_idx] + frac * day_span
         batches.append({
             "id": b_idx,
@@ -224,30 +228,34 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
     # -----------------------------------------------------------------------
     # 4. Wide Circular Arc (420 -> 540) -> Smooth Parallel Glide Along +Y (540 -> 960)
     # -----------------------------------------------------------------------
+    corridor_lens = 26.0 if is_portrait else 35.0
+    corridor_z = 2.05 if is_portrait else 1.85
+    corridor_pitch = 82.0 if is_portrait else 84.0
+
     cam.data.lens = 85.0
     cam.data.keyframe_insert("lens", frame=420)
-    cam.data.lens = 52.0
+    cam.data.lens = 42.0 if is_portrait else 52.0
     cam.data.keyframe_insert("lens", frame=470)
-    cam.data.lens = 35.0
+    cam.data.lens = corridor_lens
     cam.data.keyframe_insert("lens", frame=540)
     cam.data.keyframe_insert("lens", frame=960)
     builders.apply_ios_curve(cam.data, "lens", frame_range=(470, 540))
 
-    cam.location = (3.8, -11.8, 14.5)
-    cam.rotation_euler = (math.radians(40.0), 0.0, math.radians(8.0))
+    cam.location = (2.6, -11.0, 13.5) if is_portrait else (3.8, -11.8, 14.5)
+    cam.rotation_euler = (math.radians(40.0), 0.0, math.radians(6.0 if is_portrait else 8.0))
     cam.keyframe_insert("location", frame=470)
     cam.keyframe_insert("rotation_euler", frame=470)
 
-    cam.location = (0.0, -2.5, 1.85)
-    cam.rotation_euler = (math.radians(84.0), 0.0, 0.0)
+    cam.location = (0.0, -2.5, corridor_z)
+    cam.rotation_euler = (math.radians(corridor_pitch), 0.0, 0.0)
     cam.keyframe_insert("location", frame=540)
     cam.keyframe_insert("rotation_euler", frame=540)
     builders.apply_ios_curve(cam, "location", p1=(0.20, 0.88), p2=(0.30, 1.0), frame_range=(470, 540))
     builders.apply_ios_curve(cam, "rotation_euler", p1=(0.20, 0.88), p2=(0.30, 1.0), frame_range=(470, 540))
 
     # Serene parallel forward glide with subtle ease-in & ease-out (540 -> 960)
-    cam.location = (0.0, 11.5, 1.85)
-    cam.rotation_euler = (math.radians(84.0), 0.0, 0.0)
+    cam.location = (0.0, 11.5, corridor_z)
+    cam.rotation_euler = (math.radians(corridor_pitch), 0.0, 0.0)
     cam.keyframe_insert("location", frame=960)
     cam.keyframe_insert("rotation_euler", frame=960)
     builders.apply_ios_curve(cam, "location", p1=(0.28, 0.14), p2=(0.72, 0.86), frame_range=(540, 960))
@@ -255,15 +263,17 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
     # -----------------------------------------------------------------------
     # 5. Standing 3D Copy (585 -> 905 = 5.3s generous read + warm blooming halo!)
     # -----------------------------------------------------------------------
+    t_z = 4.15 if is_portrait else 2.55
+    s_z = 3.10 if is_portrait else 1.98
     title_obj, title_fac = builders.create_3d_text(
         name="Shot02_Title",
         text=copy["shot02_title"],
         collection=text_col,
         lang=lang,
-        size=0.58,
+        size=0.56 if is_portrait else 0.58,
         color_hex=config.COLORS["paper_hex"],
         emission_strength=1.28,
-        location=(0.0, 9.5, 2.55),
+        location=(0.0, 9.5, t_z),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
     sub_obj, sub_fac = builders.create_3d_text(
@@ -271,19 +281,27 @@ def build_shot_02(ctx: dict, shot01_state: dict, lang: str) -> dict:
         text=copy["shot02_sub"],
         collection=text_col,
         lang=lang,
-        size=0.31,
+        size=0.33 if is_portrait else 0.31,
         color_hex=config.COLORS["amber_hex"],
         emission_strength=1.22,
-        location=(0.0, 9.5, 1.98),
+        location=(0.0, 9.5, s_z),
         rotation=(math.radians(90.0), 0.0, 0.0),
     )
 
     builders.attach_text_reveal_aura(
-        title_obj, text_col, width=7.5, height=2.9, start_f=585, end_f=905,
-        warm=True, peak=0.58, hold=0.28, local_offset=(0.0, -0.25, -0.10),
+        title_obj,
+        text_col,
+        width=6.8 if is_portrait else 7.5,
+        height=3.4 if is_portrait else 2.9,
+        start_f=585,
+        end_f=905,
+        warm=True,
+        peak=0.58,
+        hold=0.28,
+        local_offset=(0.0, -0.45, -0.10) if is_portrait else (0.0, -0.25, -0.10),
     )
 
-    for obj, z_pos in ((title_obj, 2.55), (sub_obj, 1.98)):
+    for obj, z_pos in ((title_obj, t_z), (sub_obj, s_z)):
         obj.location = (0.0, 9.5, z_pos)
         obj.keyframe_insert("location", frame=585)
         obj.location = (0.0, 21.5, z_pos)

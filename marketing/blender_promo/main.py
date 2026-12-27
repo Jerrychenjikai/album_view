@@ -82,6 +82,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="LightTable Blender Promo Renderer")
     parser.add_argument("--lang", choices=("zh", "en"), default=config.LANG)
     parser.add_argument(
+        "--orientation",
+        choices=("landscape", "portrait"),
+        default=config.ORIENTATION,
+        help="Video aspect layout: 'landscape' (16:9) or 'portrait' (3:2 vertical / 2:3 W:H)",
+    )
+    parser.add_argument(
         "--shots",
         default="all",
         help="Which shots to render: '1-2', '3-4', '5-6', single shot, or 'all'",
@@ -92,6 +98,7 @@ def parse_args() -> argparse.Namespace:
         default="keyframes",
     )
     parser.add_argument("--samples", type=int, default=16)
+    parser.add_argument("--fps", type=int, default=config.FPS, help="Output FPS (60 native; uses time remapping for other rates like 45)")
     parser.add_argument("--frame-step", type=int, default=3, help="Step for preview mode (3 = 20fps)")
     parser.add_argument(
         "--pack",
@@ -104,11 +111,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     lang = args.lang
+    orientation = args.orientation
+    orient_suffix = "_portrait" if orientation == "portrait" else ""
     f_start, f_end, shots, tag = parse_shots(args.shots)
     os.makedirs(config.OUTPUT_DIR, exist_ok=True)
 
     # Verify generated textures exist
-    for prefix in ("iphone", "finder", "polaroid_back", "social_phone"):
+    for prefix in ("iphone", "finder", "polaroid_back", "social_phone", "live_badge"):
         p = os.path.join(config.GENERATED_DIR, f"{prefix}_{lang}.png")
         if not os.path.exists(p):
             raise FileNotFoundError(
@@ -121,12 +130,8 @@ def main() -> None:
                 f"Missing share style texture: {p}. Run prepare_assets.py first."
             )
 
-    if args.mode == "full":
-        w, h = config.RES_FULL
-        samples = args.samples
-    else:
-        w, h = config.RES_PREVIEW
-        samples = args.samples
+    w, h = config.get_resolution(args.mode, orientation)
+    samples = args.samples
 
     # Always build the complete 6-shot continuous timeline (~1.8s) so per-shot renders
     # inherit exact seamless one-take continuity!
@@ -138,6 +143,7 @@ def main() -> None:
         frame_start=f_start,
         frame_end=f_end,
         samples=samples,
+        orientation=orientation,
     )
 
     s1 = scene_01.build_shot_01(ctx, lang)
@@ -147,52 +153,62 @@ def main() -> None:
     s5 = scene_05.build_shot_05(ctx, s2, s3, s4, lang)
     scene_06.build_shot_06(ctx, s1, s2, s5, lang)
 
-    blend_path = os.path.join(config.OUTPUT_DIR, f"lighttable_promo_{lang}.blend")
+    blend_path = os.path.join(config.OUTPUT_DIR, f"lighttable_promo_{lang}{orient_suffix}.blend")
     if args.pack:
         bpy.ops.file.pack_all()
         bpy.ops.wm.save_as_mainfile(filepath=blend_path, compress=True)
-        print(f"Saved self-contained packed Blender scene: {blend_path}")
+        print(f"Saved self-contained packed Blender scene ({orientation}): {blend_path}")
     else:
         bpy.ops.wm.save_as_mainfile(filepath=blend_path)
-        print(f"Saved complete 6-shot Blender scene: {blend_path}")
+        print(f"Saved complete 6-shot Blender scene ({orientation}): {blend_path}")
 
     scene = ctx["scene"]
-    scene.frame_start = f_start
-    scene.frame_end = f_end
+    if args.fps != config.FPS:
+        scene.render.fps = args.fps
+        scene.render.fps_base = 1.0
+        scene.render.frame_map_old = config.FPS
+        scene.render.frame_map_new = args.fps
+        out_start = int(round(f_start * args.fps / config.FPS))
+        out_end = int(round(f_end * args.fps / config.FPS))
+    else:
+        out_start = f_start
+        out_end = f_end
+    scene.frame_start = out_start
+    scene.frame_end = out_end
     scene.render.image_settings.file_format = "PNG"
 
     if args.mode == "blend_only":
         return
 
     if args.mode == "keyframes":
-        kf_dir = os.path.join(config.OUTPUT_DIR, f"keyframes_{lang}_{tag}")
+        kf_dir = os.path.join(config.OUTPUT_DIR, f"keyframes_{lang}{orient_suffix}_{tag}")
         os.makedirs(kf_dir, exist_ok=True)
         frames = []
         for s in shots:
             frames.extend(SHOT_KEYFRAMES[s])
         for f in frames:
-            scene.frame_set(f)
+            scene.frame_set(int(round(f * args.fps / config.FPS)))
             scene.render.filepath = os.path.join(kf_dir, f"frame_{f:04d}.png")
             bpy.ops.render.render(write_still=True)
             print(f"Rendered keyframe {f} -> {scene.render.filepath}")
         return
 
     if args.mode == "preview":
-        frames_dir = os.path.join(config.OUTPUT_DIR, f"preview_frames_{lang}_{tag}")
+        frames_dir = os.path.join(config.OUTPUT_DIR, f"preview_frames_{lang}{orient_suffix}_{tag}")
         os.makedirs(frames_dir, exist_ok=True)
         scene.frame_step = args.frame_step
         scene.render.filepath = os.path.join(frames_dir, "frame_")
         bpy.ops.render.render(animation=True)
-        print(f"Rendered preview frames ({f_start}..{f_end}, step={args.frame_step}) in {frames_dir}")
+        print(f"Rendered preview frames ({out_start}..{out_end}, step={args.frame_step}, fps={args.fps}) in {frames_dir}")
         return
 
     if args.mode == "full":
-        frames_dir = os.path.join(config.OUTPUT_DIR, f"full_frames_{lang}_{tag}")
+        frames_dir = os.path.join(config.OUTPUT_DIR, f"full_frames_{lang}{orient_suffix}_{tag}")
         os.makedirs(frames_dir, exist_ok=True)
         scene.frame_step = 1
         scene.render.filepath = os.path.join(frames_dir, "frame_")
         bpy.ops.render.render(animation=True)
-        print(f"Rendered full 60fps frames ({f_start}..{f_end}) in {frames_dir}")
+        print(f"Rendered full {args.fps}fps frames ({out_start}..{out_end}, samples={samples}) in {frames_dir}")
 
 
 if __name__ == "__main__":
