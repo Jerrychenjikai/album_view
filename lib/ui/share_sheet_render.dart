@@ -52,6 +52,7 @@ extension _ShareSheetRender on _ShareSheetState {
 
   Future<void> _autoSaveCustomTemplate({
     required bool backgroundChanged,
+    bool recacheBlur = false,
     String? backgroundAssetId,
     Uint8List? prefetchedFullBg,
   }) async {
@@ -77,12 +78,65 @@ extension _ShareSheetRender on _ShareSheetState {
       defaultNameBuilder: (index) => l10n.shareCustomTemplateName(index),
       fullBackgroundBytes: fullBg,
       backgroundAssetId: targetBgId,
+      recacheBlur: recacheBlur,
     );
     if (!mounted || saved == null) return;
     _thumbCards.remove(saved.id);
     _previewCards.remove(saved.id);
     _exportCards.remove(saved.id);
     _updateState(() {});
+  }
+
+  /// Single-flight coalesced low-res (420px) thumbnail rendering while the user
+  /// drags the blur strength slider: never starts a second render until the
+  /// previous one finishes, always catching up to the latest slider value.
+  Future<void> _pumpBlurScrubRender() async {
+    if (_blurScrubRendering) {
+      _blurScrubDirty = true;
+      return;
+    }
+    _blurScrubRendering = true;
+    try {
+      do {
+        _blurScrubDirty = false;
+        final activeId = _activeStyle?.id;
+        if (activeId == null || !_inDetailPreview) break;
+        if (_custom.creatingNew && _pickedAssets.isEmpty) break;
+        final gen = ++_contentGen;
+        final payload = await _collectPayload(useThumbnails: true);
+        if (!mounted || !_inDetailPreview) break;
+        final thumb = await composeShareCardThumbnail(
+          payload.photos,
+          styleId: activeId,
+          watermark: payload.watermark,
+          photoDates: payload.dates,
+          photoLocations: payload.locations,
+          photoSeeds: payload.seeds,
+          languageCode: payload.languageCode,
+          captionFont: payload.captionFont,
+          dateFormat: payload.dateFormat,
+          showHolidayStickers: payload.showHolidayStickers,
+        );
+        if (!mounted || !_inDetailPreview) break;
+        _updateState(() {
+          _thumbCards[activeId] = (gen: gen, bytes: thumb);
+          _previewCards.remove(activeId);
+        });
+      } while (_blurScrubDirty && mounted && _inDetailPreview && _custom.blurScrubbing);
+    } catch (_) {
+    } finally {
+      _blurScrubRendering = false;
+    }
+  }
+
+  Future<void> _commitBlurStrength(double value) async {
+    _updateState(() {
+      _confirmingDelete = false;
+      _custom.setBlurStrength(value, scrubbing: false);
+    });
+    await _autoSaveCustomTemplate(backgroundChanged: false, recacheBlur: true);
+    if (!mounted || !_inDetailPreview) return;
+    _invalidateAndRebuild();
   }
 
   Future<void> _ensureLiveLayers(String styleId, int gen, int liveGen) async {

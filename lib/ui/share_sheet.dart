@@ -83,6 +83,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _detailExiting = false;
   bool _confirmingDelete = false;
   int _customSaveTicket = 0;
+  bool _blurScrubRendering = false;
+  bool _blurScrubDirty = false;
   ShareCaptionFont _captionFont = ShareCaptionFont.standard;
   String? _captionLanguage;
   ShareDateFormat _dateFormat = const ShareDateFormat();
@@ -605,7 +607,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       customOptions: _isCustomDetailMode
           ? ShareCustomTemplateOptions(
               hasPolaroidBorder: _custom.hasPolaroidBorder,
-              blurBackground: _custom.blurBackground,
+              blurStrength: _custom.blurStrength,
               isLandscape: _custom.isLandscape,
               arrangement: _custom.arrangement,
               onHasPolaroidBorderChanged: (v) {
@@ -616,14 +618,16 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                 unawaited(_autoSaveCustomTemplate(backgroundChanged: false));
                 _invalidateAndRebuild();
               },
-              onBlurBackgroundChanged: (v) {
+              onBlurStrengthChanged: (v) {
+                final activeId = _activeStyle?.id;
                 setState(() {
                   _confirmingDelete = false;
-                  _custom.setBlurBackground(v);
+                  _custom.setBlurStrength(v, scrubbing: true);
+                  if (activeId != null) _previewCards.remove(activeId);
                 });
-                unawaited(_autoSaveCustomTemplate(backgroundChanged: false));
-                _invalidateAndRebuild();
+                unawaited(_pumpBlurScrubRender());
               },
+              onBlurStrengthChangeEnd: (v) => unawaited(_commitBlurStrength(v)),
               onArrangementChanged: (v) {
                 setState(() {
                   _confirmingDelete = false;

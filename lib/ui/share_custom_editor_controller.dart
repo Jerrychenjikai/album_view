@@ -15,7 +15,8 @@ class ShareCustomEditorController {
   bool creatingNew = false;
   String? editingId;
   bool hasPolaroidBorder = true;
-  bool blurBackground = false;
+  double blurStrength = 0.0;
+  bool blurScrubbing = false;
   Size canvasSize = const Size(3456.0, 2304.0);
   CustomShareLayoutArrangement arrangement = CustomShareLayoutArrangement.landscapeOverlap;
   Uint8List? draftBackgroundBytes;
@@ -51,7 +52,8 @@ class ShareCustomEditorController {
     creatingNew = true;
     editingId = null;
     hasPolaroidBorder = true;
-    blurBackground = false;
+    blurStrength = 0.0;
+    blurScrubbing = false;
     canvasSize = const Size(3456.0, 2304.0);
     arrangement = CustomShareLayoutArrangement.landscapeOverlap;
     draftBackgroundBytes = null;
@@ -65,7 +67,8 @@ class ShareCustomEditorController {
     creatingNew = false;
     editingId = template.id;
     hasPolaroidBorder = template.hasPolaroidBorder;
-    blurBackground = template.blurBackground;
+    blurStrength = template.blurStrength;
+    blurScrubbing = false;
     canvasSize = Size(template.canvasWidth, template.canvasHeight);
     arrangement = template.arrangement;
     draftBackgroundBytes = null;
@@ -78,6 +81,7 @@ class ShareCustomEditorController {
   void clearEditing() {
     creatingNew = false;
     editingId = null;
+    blurScrubbing = false;
     draftBackgroundBytes = null;
     draftBackgroundAssetId = null;
     savedBackgroundAssetId = null;
@@ -132,8 +136,9 @@ class ShareCustomEditorController {
     syncRuntimeSpec();
   }
 
-  void setBlurBackground(bool value) {
-    blurBackground = value;
+  void setBlurStrength(double value, {required bool scrubbing}) {
+    blurStrength = value.clamp(0.0, 1.0);
+    blurScrubbing = scrubbing;
     syncRuntimeSpec();
   }
 
@@ -156,11 +161,12 @@ class ShareCustomEditorController {
         canvasWidth: canvasSize.width,
         canvasHeight: canvasSize.height,
         hasPolaroidBorder: hasPolaroidBorder,
-        blurBackground: blurBackground,
+        blurStrength: blurStrength,
         arrangement: arrangement,
       );
       final spec = draft.toSpec(
         backgroundBytesOverride: hasMatchingSavedBg ? null : draftBackgroundBytes,
+        bypassBlurCache: blurScrubbing,
       );
       registerCustomShareTemplateSpec(spec);
       return spec;
@@ -170,10 +176,10 @@ class ShareCustomEditorController {
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
       hasPolaroidBorder: hasPolaroidBorder,
-      blurBackground: blurBackground,
+      blurStrength: blurStrength,
       arrangement: arrangement,
     );
-    final spec = updated.toSpec();
+    final spec = updated.toSpec(bypassBlurCache: blurScrubbing);
     registerCustomShareTemplateSpec(spec);
     return spec;
   }
@@ -188,6 +194,7 @@ class ShareCustomEditorController {
     required String Function(int nextIndex) defaultNameBuilder,
     Uint8List? fullBackgroundBytes,
     String? backgroundAssetId,
+    bool recacheBlur = false,
   }) async {
     final existing = findById(editingId);
     final bgBytes = fullBackgroundBytes ?? draftBackgroundBytes;
@@ -212,13 +219,17 @@ class ShareCustomEditorController {
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
       hasPolaroidBorder: hasPolaroidBorder,
-      blurBackground: blurBackground,
+      blurStrength: blurStrength,
       arrangement: arrangement,
     );
     final bytesToCache = isFirstSave ? bgBytes : fullBackgroundBytes;
     CustomShareTemplate? saved;
     final op = _saveChain.then((_) async {
-      templates = await store.save(toSave, backgroundBytes: bytesToCache);
+      templates = await store.save(
+        toSave,
+        backgroundBytes: bytesToCache,
+        recacheBlur: recacheBlur,
+      );
       saved = findById(id) ?? toSave;
       if (editingId == id) {
         if (bytesToCache != null && backgroundAssetId != null) {

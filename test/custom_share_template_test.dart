@@ -115,17 +115,18 @@ void main() {
         canvasWidth: 3456,
         canvasHeight: 2304,
         hasPolaroidBorder: true,
-        blurBackground: false,
+        blurStrength: 0.0,
         arrangement: CustomShareLayoutArrangement.landscapeRow,
       );
       final afterSave = await store.save(template, backgroundBytes: bgBytes);
       expect(afterSave.length, 1);
       final bgPath = afterSave.first.backgroundPath;
-      // Verify all 6 cached background tiers (3 sharp + 3 blurred) were created on disk.
-      final tierPaths = allCustomBackgroundTierPaths(bgPath);
-      expect(tierPaths.length, 6);
-      for (final path in tierPaths) {
-        expect(File(path).existsSync(), isTrue, reason: 'Expected cached tier file $path');
+      // Sharp 3 tiers exist on disk immediately; blurred tiers are created when blurStrength > 0.
+      for (final tier in ['thumb', 'preview', 'full']) {
+        expect(
+          File(customBackgroundTierPath(bgPath, tier: tier, blurred: false)).existsSync(),
+          isTrue,
+        );
       }
 
       // Reload from disk via a fresh store instance.
@@ -133,7 +134,7 @@ void main() {
       expect(reloaded.length, 1);
       expect(reloaded.first.id, 'custom_test_1');
       expect(reloaded.first.arrangement, CustomShareLayoutArrangement.landscapeRow);
-      expect(reloaded.first.blurBackground, isFalse);
+      expect(reloaded.first.blurStrength, 0.0);
 
       // Verify all 3 resolution tiers render cleanly for custom templates.
       final sharpThumb = await composeShareCardThumbnail([photoBytes], styleId: 'custom_test_1');
@@ -143,11 +144,30 @@ void main() {
       expect(img.decodeImage(sharpPreview)!.width, sharePreviewMaxDimension);
       expect(img.decodeImage(sharpFull)!.width, shareExportMaxDimension);
 
-      // Save blurred version and verify rendered output differs using cached blurred tiers.
-      await store.save(reloaded.first.copyWith(blurBackground: true));
+      // Save blurred version (0.65) with recacheBlur -> all 6 tier files exist and output differs.
+      await store.save(reloaded.first.copyWith(blurStrength: 0.65), recacheBlur: true);
+      final tierPaths = allCustomBackgroundTierPaths(bgPath);
+      expect(tierPaths.length, 6);
+      for (final path in tierPaths) {
+        expect(File(path).existsSync(), isTrue, reason: 'Expected cached tier file $path');
+      }
       final blurredThumb = await composeShareCardThumbnail([photoBytes], styleId: 'custom_test_1');
       expect(blurredThumb, isNotEmpty);
       expect(listEquals(sharpThumb, blurredThumb), isFalse);
+
+      // Non-Polaroid custom template draws bottom-center LightTable watermark.
+      await store.save(reloaded.first.copyWith(hasPolaroidBorder: false, blurStrength: 0.0));
+      final withWatermark = await composeShareCardPreview(
+        [photoBytes],
+        styleId: 'custom_test_1',
+        watermark: 'LightTable',
+      );
+      final withoutWatermark = await composeShareCardPreview(
+        [photoBytes],
+        styleId: 'custom_test_1',
+        watermark: '',
+      );
+      expect(listEquals(withWatermark, withoutWatermark), isFalse);
 
       // Delete template -> JSON empty and ALL 6 cached tier files removed.
       final afterDelete = await store.delete('custom_test_1');
@@ -221,11 +241,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Up to 4 photos (1 background + 3 photos)'), findsOneWidget);
 
-      // Open Settings -> verify custom options and disabling of Polaroid-related settings.
+      // Open Settings -> verify custom options (blur is a Slider, not a checkbox).
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Polaroid Border'), findsOneWidget);
       expect(find.text('Blur Background'), findsOneWidget);
+      expect(find.byKey(const ValueKey('share-blur-slider')), findsOneWidget);
       expect(find.text('Photo Layout'), findsOneWidget);
 
       // Open Photo Layout submenu -> landscape options appear without leading checkmarks.
@@ -244,12 +265,18 @@ void main() {
       final cityBox = find.ancestor(of: find.text('Show City'), matching: find.byType(CheckboxMenuButton));
       expect(tester.widget<CheckboxMenuButton>(cityBox).onChanged, isNull);
 
-      // Enable Blur Background, then close menu and return to gallery (auto-saved!).
+      // Drag the Blur Background slider -> live low-res update, then commit + cache on release.
       await tester.runAsync(() async {
-        await tester.tap(find.text('Blur Background'));
-        await Future<void>.delayed(const Duration(milliseconds: 120));
+        final sliderRect = tester.getRect(find.byKey(const ValueKey('share-blur-slider')));
+        await tester.dragFrom(
+          Offset(sliderRect.left + 8, sliderRect.center.dy),
+          Offset(sliderRect.width * 0.6, 0),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 250));
         await tester.pumpAndSettle();
       });
+      final sliderValue = tester.widget<Slider>(find.byKey(const ValueKey('share-blur-slider'))).value;
+      expect(sliderValue, greaterThan(0.2));
       await tester.tapAt(const Offset(10, 350));
       await tester.pumpAndSettle();
 

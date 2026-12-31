@@ -228,7 +228,7 @@ class CustomShareTemplate {
   final double canvasWidth;
   final double canvasHeight;
   final bool hasPolaroidBorder;
-  final bool blurBackground;
+  final double blurStrength;
   final CustomShareLayoutArrangement arrangement;
 
   const CustomShareTemplate({
@@ -238,11 +238,13 @@ class CustomShareTemplate {
     required this.canvasWidth,
     required this.canvasHeight,
     required this.hasPolaroidBorder,
-    required this.blurBackground,
+    required this.blurStrength,
     required this.arrangement,
   });
 
   bool get isLandscape => canvasWidth >= canvasHeight;
+
+  bool get blurBackground => blurStrength > 0.001;
 
   CustomShareTemplate copyWith({
     String? name,
@@ -250,7 +252,7 @@ class CustomShareTemplate {
     double? canvasWidth,
     double? canvasHeight,
     bool? hasPolaroidBorder,
-    bool? blurBackground,
+    double? blurStrength,
     CustomShareLayoutArrangement? arrangement,
   }) {
     return CustomShareTemplate(
@@ -260,7 +262,7 @@ class CustomShareTemplate {
       canvasWidth: canvasWidth ?? this.canvasWidth,
       canvasHeight: canvasHeight ?? this.canvasHeight,
       hasPolaroidBorder: hasPolaroidBorder ?? this.hasPolaroidBorder,
-      blurBackground: blurBackground ?? this.blurBackground,
+      blurStrength: (blurStrength ?? this.blurStrength).clamp(0.0, 1.0),
       arrangement: arrangement ?? this.arrangement,
     );
   }
@@ -272,13 +274,20 @@ class CustomShareTemplate {
         'canvasWidth': canvasWidth,
         'canvasHeight': canvasHeight,
         'hasPolaroidBorder': hasPolaroidBorder,
-        'blurBackground': blurBackground,
+        'blurStrength': blurStrength,
         'arrangement': arrangement.name,
       };
 
   factory CustomShareTemplate.fromJson(Map<String, Object?> json) {
     final cw = (json['canvasWidth'] as num?)?.toDouble() ?? 3456.0;
     final ch = (json['canvasHeight'] as num?)?.toDouble() ?? 2304.0;
+    final rawStrength = json['blurStrength'];
+    final double blurStrength;
+    if (rawStrength is num) {
+      blurStrength = rawStrength.toDouble().clamp(0.0, 1.0);
+    } else {
+      blurStrength = (json['blurBackground'] as bool?) == true ? 0.55 : 0.0;
+    }
     return CustomShareTemplate(
       id: (json['id'] as String?) ?? 'custom_${DateTime.now().millisecondsSinceEpoch}',
       name: (json['name'] as String?) ?? 'Custom',
@@ -286,7 +295,7 @@ class CustomShareTemplate {
       canvasWidth: cw,
       canvasHeight: ch,
       hasPolaroidBorder: (json['hasPolaroidBorder'] as bool?) ?? true,
-      blurBackground: (json['blurBackground'] as bool?) ?? false,
+      blurStrength: blurStrength,
       arrangement: CustomShareLayoutArrangement.fromName(
         json['arrangement'] as String?,
         isLandscape: cw >= ch,
@@ -296,7 +305,10 @@ class CustomShareTemplate {
 
   /// Compiles this custom template into a [ShareTemplateSpec] usable by the
   /// unified share rendering, Live Photo, and export pipelines.
-  ShareTemplateSpec toSpec({Uint8List? backgroundBytesOverride}) {
+  ShareTemplateSpec toSpec({
+    Uint8List? backgroundBytesOverride,
+    bool bypassBlurCache = false,
+  }) {
     final normalized = _normalizeCustomCanvasSize(canvasWidth, canvasHeight);
     final effectiveArrangement = arrangement.isLandscape == (normalized.width >= normalized.height)
         ? arrangement
@@ -309,10 +321,18 @@ class CustomShareTemplate {
       canvasHeight: normalized.height,
       backgroundFilePath: backgroundBytesOverride == null && backgroundPath.isNotEmpty ? backgroundPath : null,
       backgroundBytes: backgroundBytesOverride,
-      blurBackground: blurBackground,
+      blurStrength: blurStrength,
+      bypassBlurCache: bypassBlurCache,
       hasPolaroidBorder: hasPolaroidBorder,
       ink: _customPolaroidStyle.ink,
       polaroidStyle: hasPolaroidBorder ? _customPolaroidStyle : null,
+      foregroundPainter: hasPolaroidBorder
+          ? null
+          : (canvas, cw, ch, count, spec, watermark) {
+              if (watermark.isNotEmpty) {
+                _paintCustomBottomWatermark(canvas, cw, ch, watermark);
+              }
+            },
       layouts: buildCustomShareLayouts(
         cw: normalized.width,
         ch: normalized.height,
@@ -397,10 +417,40 @@ Future<Uint8List> _encodeUiImageJpg(ui.Image image, {int quality = 88}) async {
   );
 }
 
+void _paintCustomBottomWatermark(Canvas canvas, double cw, double ch, String watermark) {
+  final size = (math.min(cw, ch) * 0.022).clamp(26.0, 52.0);
+  final painter = TextPainter(
+    text: TextSpan(
+      text: watermark,
+      style: TextStyle(
+        color: const Color(0xE6F3DCB0),
+        fontSize: size,
+        fontWeight: FontWeight.w600,
+        letterSpacing: size * 0.06,
+        shadows: [
+          Shadow(
+            color: const Color(0x8C1A1612),
+            blurRadius: size * 0.25,
+            offset: Offset(0, size * 0.06),
+          ),
+        ],
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  );
+  painter.layout();
+  painter.paint(canvas, Offset((cw - painter.width) / 2, ch * 0.968 - painter.height / 2));
+}
+
+/// Computes the Gaussian blur sigma for a given rendered edge size and
+/// continuous [blurStrength] in `[0.0, 1.0]`.
+double customBlurSigmaFor(double maxEdge, double blurStrength) =>
+    maxEdge * 0.026 * blurStrength.clamp(0.0, 1.0);
+
 Future<ui.Image> _renderCustomBgVariant(
   ui.Image src, {
   required int targetMaxDim,
-  required bool blurred,
+  required double blurStrength,
 }) async {
   final sw = src.width.toDouble();
   final sh = src.height.toDouble();
@@ -412,8 +462,8 @@ Future<ui.Image> _renderCustomBgVariant(
   final srcRect = Rect.fromLTWH(0, 0, sw, sh);
   final dstRect = Rect.fromLTWH(0, 0, tw.toDouble(), th.toDouble());
   final paint = Paint()..filterQuality = FilterQuality.medium;
-  if (blurred) {
-    final sigma = math.max(tw, th) * 0.014;
+  if (blurStrength > 0.001) {
+    final sigma = customBlurSigmaFor(math.max(tw, th).toDouble(), blurStrength);
     paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp);
     canvas.save();
     canvas.clipRect(dstRect);
@@ -428,13 +478,14 @@ Future<ui.Image> _renderCustomBgVariant(
   return out;
 }
 
-/// Pre-generates and caches all 3 resolution tiers (`thumb`, `preview`, `full`)
-/// for both sharp and Gaussian-blurred variants of [sourceBytes] next to
-/// [fullBgPath].
+/// Pre-generates and caches all 3 sharp resolution tiers (`thumb`, `preview`,
+/// `full`) and, when [blurStrength] > 0, all 3 blurred resolution tiers next
+/// to [fullBgPath].
 Future<void> precacheCustomBackgroundTiers(
   String fullBgPath,
-  Uint8List sourceBytes,
-) async {
+  Uint8List sourceBytes, {
+  double blurStrength = 0.0,
+}) async {
   evictCustomBackgroundMemoryCache(fullBgPath);
   final src = await _decode(sourceBytes);
   if (src == null) return;
@@ -445,7 +496,7 @@ Future<void> precacheCustomBackgroundTiers(
       ('full', shareExportMaxDimension),
     ];
     for (final (tier, maxDim) in tiers) {
-      final sharpImg = await _renderCustomBgVariant(src, targetMaxDim: maxDim, blurred: false);
+      final sharpImg = await _renderCustomBgVariant(src, targetMaxDim: maxDim, blurStrength: 0.0);
       final sharpPath = customBackgroundTierPath(fullBgPath, tier: tier, blurred: false);
       final sharpBytes = await _encodeUiImageJpg(sharpImg);
       if (sharpBytes.isNotEmpty) {
@@ -453,16 +504,77 @@ Future<void> precacheCustomBackgroundTiers(
       }
       _customBgMemoryCache[sharpPath] = sharpImg;
 
-      final blurImg = await _renderCustomBgVariant(sharpImg, targetMaxDim: maxDim, blurred: true);
-      final blurPath = customBackgroundTierPath(fullBgPath, tier: tier, blurred: true);
+      if (blurStrength > 0.001) {
+        final blurImg = await _renderCustomBgVariant(
+          sharpImg,
+          targetMaxDim: maxDim,
+          blurStrength: blurStrength,
+        );
+        final blurPath = customBackgroundTierPath(fullBgPath, tier: tier, blurred: true);
+        final blurBytes = await _encodeUiImageJpg(blurImg);
+        if (blurBytes.isNotEmpty) {
+          await File(blurPath).writeAsBytes(blurBytes, flush: true);
+        }
+        _customBgMemoryCache[blurPath] = blurImg;
+      }
+    }
+  } finally {
+    src.dispose();
+  }
+}
+
+/// Re-generates ONLY the 3 blurred background tiers (`thumb`, `preview`,
+/// `full`) from the existing sharp tier caches for [fullBgPath] at the new
+/// [blurStrength] (or deletes them if [blurStrength] <= 0.001).
+Future<void> recacheCustomBlurredTiers(
+  String fullBgPath, {
+  required double blurStrength,
+}) async {
+  const tiers = [
+    ('thumb', shareThumbnailMaxDimension),
+    ('preview', sharePreviewMaxDimension),
+    ('full', shareExportMaxDimension),
+  ];
+  for (final (tier, maxDim) in tiers) {
+    final blurPath = customBackgroundTierPath(fullBgPath, tier: tier, blurred: true);
+    _customBgMemoryCache.remove(blurPath)?.dispose();
+    if (blurStrength <= 0.001) {
+      try {
+        final f = File(blurPath);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+      continue;
+    }
+    final sharpPath = customBackgroundTierPath(fullBgPath, tier: tier, blurred: false);
+    ui.Image? sharpImg = _customBgMemoryCache[sharpPath];
+    var disposeSharp = false;
+    if (sharpImg == null) {
+      final sharpFile = File(sharpPath);
+      final sourceFile = await sharpFile.exists() ? sharpFile : File(fullBgPath);
+      if (await sourceFile.exists()) {
+        sharpImg = await _decode(await sourceFile.readAsBytes());
+        if (sharpImg != null && sourceFile.path == sharpPath) {
+          _customBgMemoryCache[sharpPath] = sharpImg;
+        } else {
+          disposeSharp = sharpImg != null;
+        }
+      }
+    }
+    if (sharpImg == null) continue;
+    try {
+      final blurImg = await _renderCustomBgVariant(
+        sharpImg,
+        targetMaxDim: maxDim,
+        blurStrength: blurStrength,
+      );
       final blurBytes = await _encodeUiImageJpg(blurImg);
       if (blurBytes.isNotEmpty) {
         await File(blurPath).writeAsBytes(blurBytes, flush: true);
       }
       _customBgMemoryCache[blurPath] = blurImg;
+    } finally {
+      if (disposeSharp) sharpImg.dispose();
     }
-  } finally {
-    src.dispose();
   }
 }
 
@@ -508,13 +620,23 @@ class CustomShareTemplateStore {
   Future<List<CustomShareTemplate>> save(
     CustomShareTemplate template, {
     Uint8List? backgroundBytes,
+    bool recacheBlur = false,
   }) async {
     final dir = await _baseDir();
     var saved = template;
     if (backgroundBytes != null && backgroundBytes.isNotEmpty) {
       final bgFile = File(p.join(dir.path, '${template.id}_bg.jpg'));
-      await precacheCustomBackgroundTiers(bgFile.path, backgroundBytes);
+      await precacheCustomBackgroundTiers(
+        bgFile.path,
+        backgroundBytes,
+        blurStrength: template.blurStrength,
+      );
       saved = template.copyWith(backgroundPath: bgFile.path);
+    } else if (recacheBlur && template.backgroundPath.isNotEmpty) {
+      await recacheCustomBlurredTiers(
+        template.backgroundPath,
+        blurStrength: template.blurStrength,
+      );
     }
     final all = await loadAll();
     final idx = all.indexWhere((t) => t.id == saved.id);

@@ -132,8 +132,14 @@ class ShareTemplateSpec {
   /// template).
   final Uint8List? backgroundBytes;
 
-  /// Whether to apply a Gaussian blur filter to the background image.
-  final bool blurBackground;
+  /// Continuous Gaussian blur strength for the background image in `[0.0, 1.0]`.
+  /// `0.0` disables blur; larger values increase blur radius proportionally to
+  /// the rendered tier's resolution.
+  final double blurStrength;
+
+  /// When `true`, bypasses pre-cached blurred background tiers so interactive
+  /// slider scrubbing always renders the exact live [blurStrength].
+  final bool bypassBlurCache;
 
   /// Optional programmatic background painter (for templates without an image
   /// asset, or extra lighting painted on top of [backgroundAsset]).
@@ -177,7 +183,8 @@ class ShareTemplateSpec {
     this.backgroundAsset,
     this.backgroundFilePath,
     this.backgroundBytes,
-    this.blurBackground = false,
+    this.blurStrength = 0.0,
+    this.bypassBlurCache = false,
     this.backgroundPainter,
     this.saturate = 1.0,
     this.warm = 0,

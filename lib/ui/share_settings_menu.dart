@@ -8,20 +8,22 @@ import '../theme/app_theme.dart';
 /// editing or previewing a custom template.
 class ShareCustomTemplateOptions {
   final bool hasPolaroidBorder;
-  final bool blurBackground;
+  final double blurStrength;
   final bool isLandscape;
   final CustomShareLayoutArrangement arrangement;
   final ValueChanged<bool> onHasPolaroidBorderChanged;
-  final ValueChanged<bool> onBlurBackgroundChanged;
+  final ValueChanged<double> onBlurStrengthChanged;
+  final ValueChanged<double> onBlurStrengthChangeEnd;
   final ValueChanged<CustomShareLayoutArrangement> onArrangementChanged;
 
   const ShareCustomTemplateOptions({
     required this.hasPolaroidBorder,
-    required this.blurBackground,
+    required this.blurStrength,
     required this.isLandscape,
     required this.arrangement,
     required this.onHasPolaroidBorderChanged,
-    required this.onBlurBackgroundChanged,
+    required this.onBlurStrengthChanged,
+    required this.onBlurStrengthChangeEnd,
     required this.onArrangementChanged,
   });
 }
@@ -134,14 +136,52 @@ class ShareSettingsMenu extends StatelessWidget {
               style: const TextStyle(color: DeskColors.paper, fontSize: 13),
             ),
           ),
-          CheckboxMenuButton(
-            value: custom.blurBackground,
-            closeOnActivate: false,
-            style: itemStyle,
-            onChanged: (value) => custom.onBlurBackgroundChanged(value ?? !custom.blurBackground),
-            child: Text(
-              l10n.shareBlurBackground,
-              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
+            child: SizedBox(
+              width: 216,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          l10n.shareBlurBackground,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${(custom.blurStrength * 100).round()}%',
+                        style: const TextStyle(color: DeskColors.muted, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: DeskColors.amber,
+                      inactiveTrackColor: DeskColors.line,
+                      thumbColor: DeskColors.amber,
+                      overlayColor: DeskColors.amber.withValues(alpha: 0.18),
+                      trackHeight: 2.5,
+                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6.5),
+                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 13),
+                    ),
+                    child: Slider(
+                      key: const ValueKey('share-blur-slider'),
+                      value: custom.blurStrength.clamp(0.0, 1.0),
+                      min: 0.0,
+                      max: 1.0,
+                      onChanged: custom.onBlurStrengthChanged,
+                      onChangeEnd: custom.onBlurStrengthChangeEnd,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           SubmenuButton(

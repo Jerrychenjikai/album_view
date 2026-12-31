@@ -81,11 +81,16 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
     'preview' => sharePreviewMaxDimension,
     _ => shareExportMaxDimension,
   };
+  final hasBlur = spec.blurStrength > 0.001;
   if (spec.backgroundBytes != null && spec.backgroundBytes!.isNotEmpty) {
     final rawBg = await _decode(spec.backgroundBytes!);
     if (rawBg != null) {
-      if (spec.blurBackground) {
-        backImage = await _renderCustomBgVariant(rawBg, targetMaxDim: tierMaxDim, blurred: true);
+      if (hasBlur) {
+        backImage = await _renderCustomBgVariant(
+          rawBg,
+          targetMaxDim: tierMaxDim,
+          blurStrength: spec.blurStrength,
+        );
         rawBg.dispose();
         backAlreadyBlurred = true;
       } else {
@@ -96,41 +101,74 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
     cw = spec.canvasWidth > 0 ? spec.canvasWidth : (backImage?.width.toDouble() ?? 3456.0);
     ch = spec.canvasHeight > 0 ? spec.canvasHeight : (backImage?.height.toDouble() ?? 2304.0);
   } else if (spec.backgroundFilePath != null && spec.backgroundFilePath!.isNotEmpty) {
-    final tierPath = customBackgroundTierPath(
-      spec.backgroundFilePath!,
-      tier: tier,
-      blurred: spec.blurBackground,
-    );
-    final cached = _customBgMemoryCache[tierPath];
-    if (cached != null) {
-      backImage = cached;
-      backAlreadyBlurred = spec.blurBackground;
-    } else if (await File(tierPath).exists()) {
-      final loaded = await _decode(await File(tierPath).readAsBytes());
-      if (loaded != null) {
-        _customBgMemoryCache[tierPath] = loaded;
-        backImage = loaded;
-        backAlreadyBlurred = spec.blurBackground;
+    if (hasBlur && spec.bypassBlurCache) {
+      // Live slider scrubbing: blur directly from the sharp tier image at this tier's resolution.
+      final sharpPath = customBackgroundTierPath(
+        spec.backgroundFilePath!,
+        tier: tier,
+        blurred: false,
+      );
+      ui.Image? sharpImg = _customBgMemoryCache[sharpPath];
+      var disposeSharp = false;
+      if (sharpImg == null) {
+        final sharpFile = File(sharpPath);
+        final sourceFile = await sharpFile.exists() ? sharpFile : File(spec.backgroundFilePath!);
+        if (await sourceFile.exists()) {
+          sharpImg = await _decode(await sourceFile.readAsBytes());
+          if (sharpImg != null && sourceFile.path == sharpPath) {
+            _customBgMemoryCache[sharpPath] = sharpImg;
+          } else {
+            disposeSharp = sharpImg != null;
+          }
+        }
+      }
+      if (sharpImg != null) {
+        backImage = await _renderCustomBgVariant(
+          sharpImg,
+          targetMaxDim: tierMaxDim,
+          blurStrength: spec.blurStrength,
+        );
+        if (disposeSharp) sharpImg.dispose();
+        disposeBackImage = true;
+        backAlreadyBlurred = true;
       }
     } else {
-      final fallbackFile = File(spec.backgroundFilePath!);
-      if (await fallbackFile.exists()) {
-        final rawBg = await _decode(await fallbackFile.readAsBytes());
-        if (rawBg != null) {
-          final rendered = await _renderCustomBgVariant(
-            rawBg,
-            targetMaxDim: tierMaxDim,
-            blurred: spec.blurBackground,
-          );
-          rawBg.dispose();
-          _customBgMemoryCache[tierPath] = rendered;
-          backImage = rendered;
-          backAlreadyBlurred = spec.blurBackground;
-          final jpg = await _encodeUiImageJpg(rendered);
-          if (jpg.isNotEmpty) {
-            try {
-              await File(tierPath).writeAsBytes(jpg, flush: true);
-            } catch (_) {}
+      final tierPath = customBackgroundTierPath(
+        spec.backgroundFilePath!,
+        tier: tier,
+        blurred: hasBlur,
+      );
+      final cached = _customBgMemoryCache[tierPath];
+      if (cached != null) {
+        backImage = cached;
+        backAlreadyBlurred = hasBlur;
+      } else if (await File(tierPath).exists()) {
+        final loaded = await _decode(await File(tierPath).readAsBytes());
+        if (loaded != null) {
+          _customBgMemoryCache[tierPath] = loaded;
+          backImage = loaded;
+          backAlreadyBlurred = hasBlur;
+        }
+      } else {
+        final fallbackFile = File(spec.backgroundFilePath!);
+        if (await fallbackFile.exists()) {
+          final rawBg = await _decode(await fallbackFile.readAsBytes());
+          if (rawBg != null) {
+            final rendered = await _renderCustomBgVariant(
+              rawBg,
+              targetMaxDim: tierMaxDim,
+              blurStrength: hasBlur ? spec.blurStrength : 0.0,
+            );
+            rawBg.dispose();
+            _customBgMemoryCache[tierPath] = rendered;
+            backImage = rendered;
+            backAlreadyBlurred = hasBlur;
+            final jpg = await _encodeUiImageJpg(rendered);
+            if (jpg.isNotEmpty) {
+              try {
+                await File(tierPath).writeAsBytes(jpg, flush: true);
+              } catch (_) {}
+            }
           }
         }
       }
@@ -180,8 +218,8 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
       final dst = Rect.fromLTWH(0, 0, cw, ch);
       final src = Rect.fromLTWH(0, 0, backImage.width.toDouble(), backImage.height.toDouble());
       final paint = Paint()..filterQuality = FilterQuality.medium;
-      if (spec.blurBackground && !backAlreadyBlurred) {
-        final sigma = math.max(cw, ch) * 0.014;
+      if (hasBlur && !backAlreadyBlurred) {
+        final sigma = customBlurSigmaFor(math.max(cw, ch), spec.blurStrength);
         paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp);
         canvas.save();
         canvas.clipRect(dst);
