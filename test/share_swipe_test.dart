@@ -388,8 +388,9 @@ void main() {
     expect(afterBytes, isNot(equals(beforeBytes)));
   });
 
-  Finder activeShareTransform() => find.byWidgetPredicate(
-        (w) => w is Transform && w.transform.storage[0] > 0 && w.child is SeamlessPreviewImage,
+  Finder activeShareTransform() => find.ancestor(
+        of: find.byType(SeamlessPreviewImage),
+        matching: find.byWidgetPredicate((w) => w is Transform && w.transform.storage[0] > 0),
       );
 
   double activeShareScale(WidgetTester tester) {
@@ -739,4 +740,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(closed, isTrue);
   });
+
+  testWidgets(
+    'ShareSheet return from detail preview flies active template back to its gallery card rect',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          _wrapShare(
+            ShareSheet(
+              items: _shareItems(),
+              resolveOriginal: (_) async => null,
+              onNeedThumbs: (_) {},
+              onClose: () {},
+            ),
+            disableAnimations: false,
+          ),
+        );
+        await tester.pumpAndSettle();
+      });
+
+      // Record the exact screen rect of the 'board' card in the gallery.
+      final boardCardFinder = find.byKey(const ValueKey('share-gallery-card-board'));
+      expect(boardCardFinder, findsOneWidget);
+      final boardGalleryTopLeft = tester.getTopLeft(boardCardFinder);
+
+      // Tap 'desk' to enter detail preview, then swipe left to 'board'.
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
+
+      final swipeLeft = await tester.startGesture(const Offset(500, 300), pointer: 81, kind: PointerDeviceKind.touch);
+      await swipeLeft.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      await swipeLeft.up();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2/$polaroidCount'), findsOneWidget);
+
+      final beforePreviewRect = tester.getRect(find.byType(SeamlessPreviewImage).last);
+
+      // Tap Back to fly 'board' back into its gallery slot.
+      await tester.tap(find.text('Back'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+
+      // Mid-flight: preview card is still mounted, shrunk toward the gallery card size,
+      // and moving toward 'board's gallery card position.
+      expect(find.byType(ImagePreviewStage), findsOneWidget);
+      final midPreviewRect = tester.getRect(find.byType(SeamlessPreviewImage).last);
+      expect(midPreviewRect.width, lessThan(beforePreviewRect.width * 0.92));
+      expect(
+        (midPreviewRect.topLeft - boardGalleryTopLeft).distance,
+        lessThan((beforePreviewRect.topLeft - boardGalleryTopLeft).distance),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.byType(ImagePreviewStage), findsNothing);
+      expect(find.text('Templates'), findsOneWidget);
+    },
+  );
 }

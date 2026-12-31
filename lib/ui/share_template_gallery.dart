@@ -13,10 +13,16 @@ import '../theme/app_theme.dart';
 /// Off-screen categories and cards are not mounted (`cacheExtent: 0`), and
 /// each mounted card reports its visibility via [onVisibleChanged] so the
 /// parent only renders thumbnails for currently visible templates.
-class ShareTemplateGallery extends StatelessWidget {
+class ShareTemplateGallery extends StatefulWidget {
   final List<ShareTemplateGroup> groups;
   final Map<String, ({int gen, Uint8List bytes})> thumbCards;
   final EdgeInsets horizontalPadding;
+
+  /// Optional style ID whose thumbnail card is currently lifted out into the
+  /// detail preview stage; kept in layout (so its rect remains measurable)
+  /// while hidden visually to prevent double-card ghosting during flight.
+  final String? hiddenStyleId;
+
   final void Function(String styleId, bool visible) onVisibleChanged;
   final void Function(int categoryIndex, int styleIndex) onSelectTemplate;
 
@@ -25,13 +31,75 @@ class ShareTemplateGallery extends StatelessWidget {
     required this.groups,
     required this.thumbCards,
     required this.horizontalPadding,
+    this.hiddenStyleId,
     required this.onVisibleChanged,
     required this.onSelectTemplate,
   });
 
-  static const double _cardHeight = 148.0;
+  static const double cardHeight = 148.0;
+  static const double cardRadius = 10.0;
   static const double _labelHeight = 24.0;
   static const double _cardGap = 12.0;
+
+  @override
+  State<ShareTemplateGallery> createState() => ShareTemplateGalleryState();
+}
+
+class ShareTemplateGalleryState extends State<ShareTemplateGallery> {
+  final Map<ShareTemplateCategory, ScrollController> _rowControllers = {};
+  final Map<String, GlobalKey> _thumbKeys = {};
+
+  ScrollController _controllerFor(ShareTemplateCategory category) =>
+      _rowControllers.putIfAbsent(category, ScrollController.new);
+
+  GlobalKey _thumbKeyFor(String styleId) => _thumbKeys.putIfAbsent(styleId, GlobalKey.new);
+
+  @override
+  void dispose() {
+    for (final controller in _rowControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Returns the screen rect of [styleId]'s thumbnail card in [targetBox]-local
+  /// coordinates, or `null` if the card is not currently mounted/laid out.
+  Rect? cardRectIn(RenderBox? targetBox, String styleId) {
+    if (targetBox == null || !targetBox.hasSize) return null;
+    final box = _thumbKeys[styleId]?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return null;
+    final origin = targetBox.globalToLocal(box.localToGlobal(Offset.zero));
+    return origin & box.size;
+  }
+
+  /// Scrolls the horizontal row for [categoryIndex] so that [styleIndex]'s
+  /// card is inside the viewport (centering it when scrolled off-screen).
+  /// Returns `true` if the scroll offset changed.
+  bool ensureStyleVisible(int categoryIndex, int styleIndex) {
+    if (categoryIndex < 0 || categoryIndex >= widget.groups.length) return false;
+    final group = widget.groups[categoryIndex];
+    if (styleIndex < 0 || styleIndex >= group.styles.length) return false;
+    final controller = _rowControllers[group.category];
+    if (controller == null || !controller.hasClients) return false;
+    final pos = controller.position;
+    final viewportW = pos.viewportDimension;
+    final leftPad = 16.0 + widget.horizontalPadding.left;
+    var cardLeft = leftPad;
+    for (var i = 0; i < styleIndex; i++) {
+      cardLeft += ShareTemplateGallery.cardHeight * group.styles[i].aspectRatio +
+          ShareTemplateGallery._cardGap;
+    }
+    final cardWidth = ShareTemplateGallery.cardHeight * group.styles[styleIndex].aspectRatio;
+    final cardRight = cardLeft + cardWidth;
+    final visibleLeft = pos.pixels + 8;
+    final visibleRight = pos.pixels + viewportW - 8;
+    if (cardLeft >= visibleLeft && cardRight <= visibleRight) return false;
+    final target = (cardLeft + cardWidth / 2 - viewportW / 2)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((target - pos.pixels).abs() < 0.5) return false;
+    controller.jumpTo(target);
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -40,10 +108,10 @@ class ShareTemplateGallery extends StatelessWidget {
       key: const ValueKey('share-template-gallery'),
       cacheExtent: 0,
       addAutomaticKeepAlives: false,
-      padding: const EdgeInsets.only(top: 4, bottom: 12),
-      itemCount: groups.length,
+      padding: const EdgeInsets.only(top: 4, bottom: 36),
+      itemCount: widget.groups.length,
       itemBuilder: (context, categoryIndex) {
-        final group = groups[categoryIndex];
+        final group = widget.groups[categoryIndex];
         return Padding(
           padding: const EdgeInsets.only(bottom: 18),
           child: Column(
@@ -52,9 +120,9 @@ class ShareTemplateGallery extends StatelessWidget {
             children: [
               Padding(
                 padding: EdgeInsets.fromLTRB(
-                  16 + horizontalPadding.left,
+                  16 + widget.horizontalPadding.left,
                   4,
-                  16 + horizontalPadding.right,
+                  16 + widget.horizontalPadding.right,
                   10,
                 ),
                 child: Text(
@@ -68,30 +136,35 @@ class ShareTemplateGallery extends StatelessWidget {
                 ),
               ),
               SizedBox(
-                height: _cardHeight + _labelHeight,
+                height: ShareTemplateGallery.cardHeight + ShareTemplateGallery._labelHeight,
                 child: ListView.builder(
                   key: ValueKey('share-category-row-${group.category.name}'),
+                  controller: _controllerFor(group.category),
                   scrollDirection: Axis.horizontal,
                   cacheExtent: 0,
                   addAutomaticKeepAlives: false,
                   padding: EdgeInsets.only(
-                    left: 16 + horizontalPadding.left,
-                    right: 16 + horizontalPadding.right,
+                    left: 16 + widget.horizontalPadding.left,
+                    right: 16 + widget.horizontalPadding.right,
                   ),
                   itemCount: group.styles.length,
                   itemBuilder: (context, styleIndex) {
                     final style = group.styles[styleIndex];
                     return Padding(
                       padding: EdgeInsets.only(
-                        right: styleIndex < group.styles.length - 1 ? _cardGap : 0,
+                        right: styleIndex < group.styles.length - 1
+                            ? ShareTemplateGallery._cardGap
+                            : 0,
                       ),
                       child: _ShareTemplateGalleryCard(
                         key: ValueKey('share-gallery-card-${style.id}'),
+                        thumbKey: _thumbKeyFor(style.id),
                         style: style,
-                        cardHeight: _cardHeight,
-                        thumbBytes: thumbCards[style.id]?.bytes,
-                        onVisibleChanged: onVisibleChanged,
-                        onTap: () => onSelectTemplate(categoryIndex, styleIndex),
+                        cardHeight: ShareTemplateGallery.cardHeight,
+                        thumbBytes: widget.thumbCards[style.id]?.bytes,
+                        hidden: widget.hiddenStyleId == style.id,
+                        onVisibleChanged: widget.onVisibleChanged,
+                        onTap: () => widget.onSelectTemplate(categoryIndex, styleIndex),
                       ),
                     );
                   },
@@ -106,17 +179,21 @@ class ShareTemplateGallery extends StatelessWidget {
 }
 
 class _ShareTemplateGalleryCard extends StatefulWidget {
+  final GlobalKey thumbKey;
   final ShareStyle style;
   final double cardHeight;
   final Uint8List? thumbBytes;
+  final bool hidden;
   final void Function(String styleId, bool visible) onVisibleChanged;
   final VoidCallback onTap;
 
   const _ShareTemplateGalleryCard({
     super.key,
+    required this.thumbKey,
     required this.style,
     required this.cardHeight,
     required this.thumbBytes,
+    required this.hidden,
     required this.onVisibleChanged,
     required this.onTap,
   });
@@ -160,28 +237,35 @@ class _ShareTemplateGalleryCardState extends State<_ShareTemplateGalleryCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: cardWidth,
-              height: widget.cardHeight,
-              decoration: BoxDecoration(
-                color: DeskColors.raised,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: DeskColors.line, width: 0.8),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: bytes != null && bytes.isNotEmpty
-                  ? Image.memory(
-                      bytes,
-                      key: ValueKey('share-gallery-thumb-${widget.style.id}'),
-                      fit: BoxFit.cover,
-                      gaplessPlayback: true,
-                    )
-                  : Center(
-                      child: Text(
-                        l10n.shareComposing,
-                        style: const TextStyle(color: DeskColors.muted, fontSize: 11),
+            Opacity(
+              opacity: widget.hidden ? 0.0 : 1.0,
+              child: Container(
+                key: widget.thumbKey,
+                width: cardWidth,
+                height: widget.cardHeight,
+                decoration: BoxDecoration(
+                  color: DeskColors.raised,
+                  borderRadius: BorderRadius.circular(ShareTemplateGallery.cardRadius),
+                  border: Border.all(color: DeskColors.line, width: 0.8),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: bytes != null && bytes.isNotEmpty
+                    ? Image.memory(
+                        bytes,
+                        key: ValueKey('share-gallery-thumb-${widget.style.id}'),
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                      )
+                    : const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [DeskColors.raised, Color(0xFF1E1915)],
+                          ),
+                        ),
                       ),
-                    ),
+              ),
             ),
             const SizedBox(height: 6),
             Text(

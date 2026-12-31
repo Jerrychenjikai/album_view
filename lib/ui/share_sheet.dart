@@ -17,11 +17,11 @@ import '../share/share_live_photo_composer.dart';
 import '../theme/app_theme.dart';
 import 'preview/image_preview_stage.dart';
 import 'preview/preview_gesture_controller.dart';
-import 'preview/seamless_preview_image.dart';
 import 'preview/share_live_photo_session.dart';
 import 'preview/share_thumb_tile.dart';
 import 'share_export_helper.dart';
 import 'share_settings_menu.dart';
+import 'share_sheet_chrome.dart';
 import 'share_template_gallery.dart';
 import 'video_playback.dart';
 
@@ -61,6 +61,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   final List<String> _picked = [];
   final GlobalKey _exportKey = GlobalKey();
   final GlobalKey _stageKey = GlobalKey();
+  final GlobalKey _bodyKey = GlobalKey();
+  final GlobalKey<ShareTemplateGalleryState> _galleryKey = GlobalKey<ShareTemplateGalleryState>();
   final Map<String, ({int gen, Uint8List bytes})> _thumbCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _previewCards = {};
   final Map<String, ({int gen, Uint8List bytes})> _exportCards = {};
@@ -72,6 +74,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _galleryRenderScheduled = false;
   int? _activeCategoryIndex;
   int _styleIndexInCategory = 0;
+  int _detailTicket = 0;
+  bool _detailExiting = false;
   ShareCaptionFont _captionFont = ShareCaptionFont.standard;
   String? _captionLanguage;
   ShareDateFormat _dateFormat = const ShareDateFormat();
@@ -95,6 +99,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _closing = false;
   final Set<String> _thumbAsked = {};
   late final AnimationController _spread;
+  late final AnimationController _detailPop;
   late final PreviewGestureController _preview;
   late final ShareLivePhotoSession _liveSession;
 
@@ -143,11 +148,24 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   ShareStyle? get _activeStyle =>
       _inDetailPreview ? _activeCategoryStyles[_styleIndexInCategory] : null;
 
+  double get _detailProgress {
+    if (!_inDetailPreview) return 0.0;
+    final raw = _detailPop.value.clamp(0.0, 1.0);
+    return _detailExiting ? Curves.easeInCubic.transform(raw) : Curves.easeOutCubic.transform(raw);
+  }
+
   @override
   void initState() {
     super.initState();
     _spread = AnimationController(vsync: this, duration: const Duration(milliseconds: 560))
       ..addListener(() {
+        if (mounted) setState(() {});
+      });
+    _detailPop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 280),
+      reverseDuration: const Duration(milliseconds: 320),
+    )..addListener(() {
         if (mounted) setState(() {});
       });
     _preview = PreviewGestureController(vsync: this);
@@ -172,6 +190,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   void dispose() {
     _liveSession.dispose();
     _spread.dispose();
+    _detailPop.dispose();
     _preview.dispose();
     super.dispose();
   }
@@ -389,6 +408,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   }
 
   void _enterDetailPreview(int categoryIndex, int styleIndex) {
+    _detailTicket++;
+    _detailExiting = false;
     _liveSession.clear();
     _preview.resetAll();
     setState(() {
@@ -396,6 +417,11 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       _styleIndexInCategory = styleIndex;
       _note = '';
     });
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _detailPop.value = 1;
+    } else {
+      _detailPop.forward(from: 0);
+    }
     for (final asset in _pickedAssets) {
       _checkLivePhoto(asset);
     }
@@ -403,13 +429,47 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   }
 
   void _exitDetailPreview() {
+    if (!_inDetailPreview || _detailExiting) return;
+    final ticket = ++_detailTicket;
     _liveSession.clear();
-    _preview.resetAll();
+    _preview.clearActiveGestures();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _detailPop.value = 0;
+      _preview.resetAll();
+      setState(() {
+        _activeCategoryIndex = null;
+        _detailExiting = false;
+        _note = '';
+      });
+      _scheduleVisibleGalleryThumbs();
+      return;
+    }
+    final jumped = _galleryKey.currentState?.ensureStyleVisible(
+          _activeCategoryIndex!,
+          _styleIndexInCategory,
+        ) ??
+        false;
     setState(() {
-      _activeCategoryIndex = null;
+      _detailExiting = true;
       _note = '';
     });
-    _scheduleVisibleGalleryThumbs();
+    void startReverse() {
+      if (!mounted || ticket != _detailTicket) return;
+      _detailPop.reverse().whenComplete(() {
+        if (!mounted || ticket != _detailTicket) return;
+        _preview.resetAll();
+        setState(() {
+          _activeCategoryIndex = null;
+          _detailExiting = false;
+        });
+        _scheduleVisibleGalleryThumbs();
+      });
+    }
+    if (jumped) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => startReverse());
+    } else {
+      startReverse();
+    }
   }
 
   Future<void> _renderThumbnailForStyle(
@@ -544,6 +604,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _liveSession.clear();
     _preview.resetAll();
     setState(() => _styleIndexInCategory = next);
+    if (_activeCategoryIndex != null) {
+      _galleryKey.currentState?.ensureStyleVisible(_activeCategoryIndex!, next);
+    }
     _ensureStyleCards();
   }
 
@@ -716,18 +779,9 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     return box.globalToLocal(global);
   }
 
-  Rect? _stageOriginRect(Size sheetSize) {
-    if (!_closing) return null;
-    final origin = _localOrigin(sheetSize);
-    final sheetBox = context.findRenderObject() as RenderBox?;
-    final stageBox = _stageKey.currentContext?.findRenderObject() as RenderBox?;
-    final Offset stageOrigin;
-    if (sheetBox != null && sheetBox.hasSize && stageBox != null && stageBox.hasSize) {
-      stageOrigin = stageBox.globalToLocal(sheetBox.localToGlobal(origin));
-    } else {
-      stageOrigin = origin;
-    }
-    return Rect.fromCenter(center: stageOrigin, width: 24, height: 24);
+  Rect? _galleryCardRect(String styleId) {
+    final bodyBox = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
+    return _galleryKey.currentState?.cardRectIn(bodyBox, styleId);
   }
 
   @override
@@ -740,6 +794,7 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final t = _spread.value.clamp(0.0, 1.0);
     final chrome = ((t - 0.08) / 0.45).clamp(0.0, 1.0);
     final previewOpacity = _closing ? t : chrome;
+    final popT = _detailProgress;
     return Material(
       type: MaterialType.transparency,
       child: LayoutBuilder(
@@ -759,12 +814,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {},
-                  child: ListenableBuilder(
-                    listenable: _preview,
-                    builder: (context, child) => Opacity(
-                      opacity: (t * (_inDetailPreview ? _preview.dismissFade : 1.0)).clamp(0.0, 1.0).toDouble(),
-                      child: child,
-                    ),
+                  child: Opacity(
+                    opacity: t,
                     child: BackdropFilter(
                       filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
                       child: const ColoredBox(color: Color(0x8C1A1612)),
@@ -780,62 +831,52 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                     right: false,
                     child: Column(
                       children: [
-                        Opacity(
-                          opacity: chrome,
-                          child: Padding(
-                            padding: EdgeInsets.only(left: padding.left, right: padding.right),
-                            child: _inDetailPreview && activeStyle != null
-                                ? Row(
-                                    children: [
-                                      TextButton(
-                                        onPressed: _exitDetailPreview,
-                                        child: Text(l10n.back, style: const TextStyle(color: DeskColors.paper)),
-                                      ),
-                                      Expanded(
-                                        child: Text(
-                                          '${activeStyle.localizedLabel(l10n)} · ${_styleIndexInCategory + 1}/${categoryStyles.length}',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(color: DeskColors.muted, fontSize: 13),
-                                        ),
-                                      ),
-                                      _settingsMenu(context),
-                                      TextButton(
-                                        key: _exportKey,
-                                        onPressed: _export,
-                                        child: Text(
-                                          _exporting ? '…' : l10n.export,
-                                          style: const TextStyle(color: DeskColors.amber),
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : Row(
-                                    children: [
-                                      TextButton(
-                                        onPressed: _requestClose,
-                                        child: Text(l10n.back, style: const TextStyle(color: DeskColors.paper)),
-                                      ),
-                                      Expanded(
-                                        child: Text(
-                                          l10n.shareTemplatesTitle,
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: DeskColors.paper,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 64),
-                                    ],
-                                  ),
-                          ),
+                        ShareSheetTopBar(
+                          horizontalPadding: EdgeInsets.only(left: padding.left, right: padding.right),
+                          chromeOpacity: chrome,
+                          inDetailPreview: _inDetailPreview,
+                          detailExiting: _detailExiting,
+                          detailProgress: popT,
+                          activeStyle: activeStyle,
+                          styleIndexInCategory: _styleIndexInCategory,
+                          categoryStyleCount: categoryStyles.length,
+                          exporting: _exporting,
+                          exportKey: _exportKey,
+                          settingsMenu: _settingsMenu(context),
+                          onCloseSheet: _requestClose,
+                          onExitDetail: _exitDetailPreview,
+                          onExport: _export,
                         ),
                         Expanded(
-                          child: Opacity(
-                            opacity: previewOpacity,
-                            child: _inDetailPreview
-                                ? ImagePreviewStage(
+                          child: Stack(
+                            key: _bodyKey,
+                            fit: StackFit.expand,
+                            children: [
+                              IgnorePointer(
+                                ignoring: _inDetailPreview,
+                                child: ListenableBuilder(
+                                  listenable: _preview,
+                                  builder: (context, child) => Opacity(
+                                    opacity: (previewOpacity * (1 - popT * _preview.dismissFade))
+                                        .clamp(0.0, 1.0)
+                                        .toDouble(),
+                                    child: child,
+                                  ),
+                                  child: ShareTemplateGallery(
+                                    key: _galleryKey,
+                                    groups: shareTemplateGroups,
+                                    thumbCards: _thumbCards,
+                                    horizontalPadding: EdgeInsets.only(left: padding.left, right: padding.right),
+                                    hiddenStyleId: _inDetailPreview ? activeStyle?.id : null,
+                                    onVisibleChanged: _onGalleryStyleVisibilityChanged,
+                                    onSelectTemplate: _enterDetailPreview,
+                                  ),
+                                ),
+                              ),
+                              if (_inDetailPreview && activeStyle != null)
+                                Opacity(
+                                  opacity: previewOpacity,
+                                  child: ImagePreviewStage(
                                     key: _stageKey,
                                     controller: _preview,
                                     itemCount: categoryStyles.length,
@@ -843,39 +884,29 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
                                     onStep: _stepStyle,
                                     itemSizeBuilder: (viewport, index) =>
                                         fitPreviewAspect(viewport, categoryStyles[index].aspectRatio),
-                                    transitionProgress: _closing ? t : 1.0,
-                                    originRect: _stageOriginRect(size),
-                                    enabled: !_closing,
+                                    transitionProgress: popT,
+                                    originRect: _galleryCardRect(activeStyle.id),
+                                    enabled: !_closing && !_detailExiting && _detailPop.value > 0.95,
                                     enableHorizontalSwipe: true,
                                     enableDismissSwipe: true,
                                     enableTrackpadDismiss: false,
                                     enableRightDragPan: false,
-                                    clipBehavior: _closing ? Clip.none : Clip.hardEdge,
+                                    clipBehavior: _closing || popT < 0.999 ? Clip.none : Clip.hardEdge,
                                     onDismiss: _exitDetailPreview,
                                     onTap: _onPreviewTap,
                                     itemBuilder: (context, index, {required isCurrent}) =>
-                                        _previewCard(categoryStyles[index].id, isCurrent: isCurrent),
-                                  )
-                                : ShareTemplateGallery(
-                                    groups: shareTemplateGroups,
-                                    thumbCards: _thumbCards,
-                                    horizontalPadding: EdgeInsets.only(left: padding.left, right: padding.right),
-                                    onVisibleChanged: _onGalleryStyleVisibilityChanged,
-                                    onSelectTemplate: _enterDetailPreview,
+                                        _previewCard(categoryStyles[index].id, isCurrent: isCurrent, popT: popT),
                                   ),
-                          ),
-                        ),
-                        Opacity(
-                          opacity: chrome,
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(16 + padding.left, 0, 16 + padding.right, 6),
-                            child: Text(
-                              _note.isEmpty
-                                  ? (_inDetailPreview ? l10n.shareHint : l10n.shareGalleryHint)
-                                  : _note,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: _note.isEmpty ? DeskColors.muted : const Color(0xFFE07A62), fontSize: 12),
-                            ),
+                                ),
+                              ShareFloatingHint(
+                                text: _note.isEmpty
+                                    ? (_inDetailPreview ? l10n.shareHint : l10n.shareGalleryHint)
+                                    : _note,
+                                isWarning: _note.isNotEmpty,
+                                opacity: previewOpacity,
+                                horizontalPadding: EdgeInsets.only(left: padding.left, right: padding.right),
+                              ),
+                            ],
                           ),
                         ),
                         const SizedBox(height: 96),
@@ -911,40 +942,20 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     );
   }
 
-  Widget _previewCard(String styleId, {required bool isCurrent}) {
-    final thumb = _thumbCards[styleId]?.bytes;
-    final preview = _previewCards[styleId]?.bytes;
-    final placeholder = Center(
-      child: Text(AppLocalizations.of(context).shareComposing, style: const TextStyle(color: DeskColors.muted)),
-    );
-    if (!isCurrent) {
-      final neighbor = thumb ?? preview;
-      return SeamlessPreviewImage(
-        itemKey: 'share-neighbor-$styleId',
-        baseImage: neighbor != null && neighbor.isNotEmpty ? MemoryImage(neighbor) : null,
-        baseImageKey: ValueKey('share-neighbor-$styleId'),
-        placeholder: placeholder,
-      );
-    }
-    return SeamlessPreviewImage(
-      itemKey: styleId,
-      baseImage: thumb != null && thumb.isNotEmpty ? MemoryImage(thumb) : null,
-      baseImageKey: ValueKey('share-thumb-$styleId'),
-      highResImage: preview != null && preview.isNotEmpty ? MemoryImage(preview) : null,
-      highResImageKey: ValueKey('share-preview-$styleId'),
-      overlay: _liveShareActive
-          ? ShareLivePreviewOverlay(
-              styleId: styleId,
-              pickedAssets: _pickedAssets,
-              session: _liveSession,
-              layers: (_liveLayers[styleId]?.gen == _contentGen &&
-                      _liveLayers[styleId]?.liveGen == _liveConfigGen)
-                  ? _liveLayers[styleId]?.layers
-                  : null,
-              showBadge: true,
-            )
+  Widget _previewCard(String styleId, {required bool isCurrent, required double popT}) {
+    final cachedLive = _liveLayers[styleId];
+    return SharePreviewCard(
+      styleId: styleId,
+      isCurrent: isCurrent,
+      popT: popT,
+      thumbBytes: _thumbCards[styleId]?.bytes,
+      previewBytes: _previewCards[styleId]?.bytes,
+      liveShareActive: _liveShareActive,
+      pickedAssets: _pickedAssets,
+      liveSession: _liveSession,
+      liveLayers: (cachedLive != null && cachedLive.gen == _contentGen && cachedLive.liveGen == _liveConfigGen)
+          ? cachedLive.layers
           : null,
-      placeholder: placeholder,
     );
   }
 
