@@ -36,6 +36,7 @@ ShareTemplateSpec _buildDeskSpec() {
   return ShareTemplateSpec(
     id: 'desk',
     defaultLabel: '木桌',
+    category: ShareTemplateCategory.polaroid,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_desk.jpg',
@@ -74,6 +75,7 @@ ShareTemplateSpec _buildBoardSpec() {
   return ShareTemplateSpec(
     id: 'board',
     defaultLabel: '公告板',
+    category: ShareTemplateCategory.polaroid,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_board.jpg',
@@ -150,6 +152,7 @@ ShareTemplateSpec _buildGallerySpec() {
   return ShareTemplateSpec(
     id: 'gallery',
     defaultLabel: '画廊',
+    category: ShareTemplateCategory.gallery,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_gallery.jpg',
@@ -229,6 +232,7 @@ ShareTemplateSpec _buildAlbumSpec() {
   return ShareTemplateSpec(
     id: 'album',
     defaultLabel: '相簿',
+    category: ShareTemplateCategory.polaroid,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_album.jpg',
@@ -278,6 +282,7 @@ ShareTemplateSpec _buildFramesSpec() {
   return ShareTemplateSpec(
     id: 'frames',
     defaultLabel: '相框',
+    category: ShareTemplateCategory.gallery,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_frames.jpg',
@@ -338,6 +343,7 @@ ShareTemplateSpec _buildFilmSpec() {
   return ShareTemplateSpec(
     id: 'film',
     defaultLabel: '胶片',
+    category: ShareTemplateCategory.editorial,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: null,
@@ -396,6 +402,7 @@ ShareTemplateSpec _buildPolaroidSpec() {
   return ShareTemplateSpec(
     id: 'polaroid',
     defaultLabel: '拍立得',
+    category: ShareTemplateCategory.polaroid,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_polaroid.jpg',
@@ -459,6 +466,7 @@ ShareTemplateSpec _buildNewspaperSpec() {
   return ShareTemplateSpec(
     id: 'newspaper',
     defaultLabel: '报纸',
+    category: ShareTemplateCategory.editorial,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: 'assets/share_newspaper.jpg',
@@ -480,6 +488,7 @@ ShareTemplateSpec _buildCollageSpec() {
   return ShareTemplateSpec(
     id: 'collage',
     defaultLabel: '拼图',
+    category: ShareTemplateCategory.editorial,
     canvasWidth: cw,
     canvasHeight: ch,
     backgroundAsset: null,

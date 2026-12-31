@@ -22,11 +22,25 @@ const int sharePhotoLimit = 100;
 const int shareThumbnailMaxDimension = 420;
 const int sharePreviewMaxDimension = 1728;
 
+/// Logical category for grouping share templates in the template gallery.
+enum ShareTemplateCategory {
+  polaroid,
+  gallery,
+  editorial;
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        ShareTemplateCategory.polaroid => l10n.shareCategoryPolaroid,
+        ShareTemplateCategory.gallery => l10n.shareCategoryGallery,
+        ShareTemplateCategory.editorial => l10n.shareCategoryEditorial,
+      };
+}
+
 class ShareStyle {
   final String id;
   final String label;
+  final ShareTemplateCategory category;
 
-  const ShareStyle(this.id, this.label);
+  const ShareStyle(this.id, this.label, this.category);
 
   ShareTemplateSpec? get spec => _templateSpecsById[id];
 
@@ -50,9 +64,30 @@ class ShareStyle {
   }
 }
 
-/// Swiping the preview walks this list (derived from [shareTemplateSpecs]).
+/// A category row in the share template gallery.
+class ShareTemplateGroup {
+  final ShareTemplateCategory category;
+  final List<ShareStyle> styles;
+
+  const ShareTemplateGroup({required this.category, required this.styles});
+}
+
+/// Flat list of all share styles (derived from [shareTemplateSpecs]).
 final List<ShareStyle> shareStyles = [
-  for (final spec in shareTemplateSpecs) ShareStyle(spec.id, spec.defaultLabel),
+  for (final spec in shareTemplateSpecs) ShareStyle(spec.id, spec.defaultLabel, spec.category),
+];
+
+/// Share styles grouped by [ShareTemplateCategory] for the template gallery.
+final List<ShareTemplateGroup> shareTemplateGroups = [
+  for (final category in ShareTemplateCategory.values)
+    if (shareStyles.any((style) => style.category == category))
+      ShareTemplateGroup(
+        category: category,
+        styles: [
+          for (final style in shareStyles)
+            if (style.category == category) style,
+        ],
+      ),
 ];
 
 /// Font options for date and location captions on exported Polaroid borders.

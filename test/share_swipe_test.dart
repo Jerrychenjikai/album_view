@@ -99,6 +99,135 @@ void main() {
     });
   });
 
+  final polaroidCount = shareTemplateGroups
+      .firstWhere((g) => g.category == ShareTemplateCategory.polaroid)
+      .styles
+      .length;
+
+  testWidgets(
+    'ShareSheet opens in template gallery: categorized rows, lazy off-screen loading, sync photo updates, category-scoped preview',
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    (tester) async {
+      var closed = false;
+      tester.view.physicalSize = const Size(390, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      await tester.runAsync(() async {
+        // Use a compact mobile portrait viewport (390x600) so horizontal rows and vertical categories overflow.
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(size: Size(390, 600), disableAnimations: true),
+            child: MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('en'),
+              home: Scaffold(
+                body: ShareSheet(
+                  items: _shareItems(),
+                  resolveOriginal: (_) async => null,
+                  onNeedThumbs: (_) {},
+                  onClose: () => closed = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          if (find.byKey(const ValueKey('share-gallery-thumb-desk')).evaluate().isNotEmpty &&
+              find.byKey(const ValueKey('share-gallery-thumb-board')).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+      });
+
+      // Gallery mode hides Settings and Export, and shows category headers.
+      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Settings'), findsNothing);
+      expect(find.text('Export'), findsNothing);
+      expect(find.text('Polaroid & Desk'), findsOneWidget);
+      expect(find.byKey(const ValueKey('share-gallery-thumb-desk')), findsOneWidget);
+
+      // Off-screen templates (e.g. 'polaroid' far right in row 1, and 'collage' in bottom row) are NOT mounted/loaded.
+      expect(find.byKey(const ValueKey('share-gallery-card-polaroid')), findsNothing);
+      expect(find.byKey(const ValueKey('share-gallery-thumb-polaroid')), findsNothing);
+      expect(find.byKey(const ValueKey('share-gallery-card-collage')), findsNothing);
+
+      // Capture current desk thumbnail bytes, then tap the photo in the bottom strip.
+      final deskThumbFinder = find.byKey(const ValueKey('share-gallery-thumb-desk'));
+      final beforeBytes = (tester.widget<Image>(deskThumbFinder).image as MemoryImage).bytes;
+      await tester.tapAt(const Offset(12 + 29, 600 - 12 - 38));
+      await tester.pump();
+
+      // Visible gallery thumbnail updates in-place with the newly selected photo.
+      await tester.runAsync(() async {
+        for (var i = 0; i < 25; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          final currentBytes = (tester.widget<Image>(deskThumbFinder).image as MemoryImage).bytes;
+          if (!identical(currentBytes, beforeBytes)) break;
+        }
+      });
+      final afterBytes = (tester.widget<Image>(deskThumbFinder).image as MemoryImage).bytes;
+      expect(afterBytes, isNot(equals(beforeBytes)));
+      // Off-screen templates remain unloaded after photo selection.
+      expect(find.byKey(const ValueKey('share-gallery-thumb-polaroid')), findsNothing);
+
+      // Scroll vertically to reveal the Gallery & Frames category, then tap 'gallery'.
+      await tester.drag(find.byKey(const ValueKey('share-template-gallery')), const Offset(0, -220));
+      await tester.pumpAndSettle();
+      expect(find.text('Gallery & Frames'), findsOneWidget);
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('share-gallery-card-gallery')));
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 20; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          if (find.byKey(const ValueKey('share-thumb-gallery')).evaluate().isNotEmpty) break;
+        }
+      });
+
+      // Detail preview mode shows Settings & Export and scopes swiping to Gallery & Frames (2 items).
+      expect(find.text('Settings'), findsOneWidget);
+      expect(find.text('Export'), findsOneWidget);
+      expect(find.textContaining('1/2'), findsOneWidget);
+
+      // Swipe left -> switches to 'frames' (2/2).
+      final swipe1 = await tester.startGesture(const Offset(300, 300), pointer: 71, kind: PointerDeviceKind.touch);
+      await swipe1.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      await swipe1.up();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2/2'), findsOneWidget);
+
+      // Swipe left again at end of category -> stays on 2/2 (does not bleed into another category).
+      final swipe2 = await tester.startGesture(const Offset(300, 300), pointer: 72, kind: PointerDeviceKind.touch);
+      await swipe2.moveBy(const Offset(-120, 0));
+      await tester.pump();
+      await swipe2.up();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2/2'), findsOneWidget);
+
+      // Tap Back -> returns to template gallery (does not close ShareSheet yet).
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(closed, isFalse);
+      expect(find.text('Templates'), findsOneWidget);
+      expect(find.text('Export'), findsNothing);
+
+      // Tap Back again in gallery -> closes ShareSheet.
+      await tester.tap(find.text('Back'));
+      await tester.pumpAndSettle();
+      expect(closed, isTrue);
+    },
+  );
+
   testWidgets(
     'ShareSheet horizontal swipe reveals preloaded neighbor thumbnail and switches styles',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
@@ -115,6 +244,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
       // Wait for async thumbnail & neighbor pre-rendering to finish.
       for (var i = 0; i < 15; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -126,7 +257,7 @@ void main() {
       }
     });
 
-    expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
     expect(find.byKey(const ValueKey('share-thumb-desk')), findsOneWidget);
     expect(find.byKey(const ValueKey('share-neighbor-board')), findsOneWidget);
 
@@ -140,7 +271,7 @@ void main() {
     await tester.pump();
     await atStart.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
 
     // Dragging left reveals the preloaded board thumbnail moving toward center before release.
     final swipeLeft = await tester.startGesture(const Offset(500, 300), pointer: 11, kind: PointerDeviceKind.touch);
@@ -153,7 +284,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Immediately switched to style 2 (board) without waiting for full-res render.
-    expect(find.textContaining('2/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('2/$polaroidCount'), findsOneWidget);
     expect(find.byKey(const ValueKey('share-thumb-board')), findsOneWidget);
     expect(find.byKey(const ValueKey('share-neighbor-desk')), findsOneWidget);
 
@@ -163,7 +294,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await shortSwipe.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('2/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('2/$polaroidCount'), findsOneWidget);
 
     // Swipe right -> returns to style 1 (desk).
     final swipeRight = await tester.startGesture(const Offset(300, 300), pointer: 13, kind: PointerDeviceKind.touch);
@@ -171,7 +302,7 @@ void main() {
     await tester.pump();
     await swipeRight.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
     expect(find.byKey(const ValueKey('share-thumb-desk')), findsOneWidget);
   });
 
@@ -214,6 +345,8 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
       await tester.pumpAndSettle();
       for (var i = 0; i < 20; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -287,6 +420,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
       for (var i = 0; i < 15; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
         await tester.pump();
@@ -331,7 +466,7 @@ void main() {
     await tester.pump();
     await f2.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
     expect(activeShareScale(tester), closeTo(2.0, 0.05));
 
     // Single-finger drag left while zoomed pans toward the leftmost allowed edge (does not switch yet).
@@ -340,7 +475,7 @@ void main() {
     await tester.pump();
     await panToEdge.up();
     await tester.pumpAndSettle();
-    expect(find.textContaining('1/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('1/$polaroidCount'), findsOneWidget);
     expect(activeShareCenter(tester).dx, lessThan(initialCenter.dx - 100));
 
     // Already at the leftmost allowed edge: dragging left again swipes to style 2 and resets zoom & pan.
@@ -350,7 +485,7 @@ void main() {
     await swipeLeft.up();
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('2/${shareStyles.length}'), findsOneWidget);
+    expect(find.textContaining('2/$polaroidCount'), findsOneWidget);
     expect(activeShareScale(tester), closeTo(1.0, 0.01));
     expect(activeShareCenter(tester).dx, closeTo(initialCenter.dx, 1.0));
     expect(activeShareCenter(tester).dy, closeTo(initialCenter.dy, 1.0));
@@ -529,7 +664,7 @@ void main() {
   });
 
   testWidgets(
-    'ShareSheet swipe down closes on mobile (single-finger)',
+    'ShareSheet swipe down in detail preview returns to template gallery',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     (tester) async {
     var closed = false;
@@ -545,6 +680,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
     });
 
     final stageCenter = tester.getCenter(find.byType(ImagePreviewStage));
@@ -553,6 +690,7 @@ void main() {
     await tester.pump();
     await shortDown.up();
     await tester.pumpAndSettle();
+    expect(find.byType(ImagePreviewStage), findsOneWidget);
     expect(closed, isFalse);
 
     final dismissDown = await tester.startGesture(stageCenter, pointer: 62, kind: PointerDeviceKind.touch);
@@ -560,11 +698,13 @@ void main() {
     await tester.pump();
     await dismissDown.up();
     await tester.pumpAndSettle();
-    expect(closed, isTrue);
+    expect(find.byType(ImagePreviewStage), findsNothing);
+    expect(find.byKey(const ValueKey('share-template-gallery')), findsOneWidget);
+    expect(closed, isFalse);
   });
 
   testWidgets(
-    'ShareSheet close animation shrinks and fades preview card together with flying thumbs',
+    'ShareSheet close animation fades gallery together with flying thumbs',
     variant: TargetPlatformVariant.only(TargetPlatform.iOS),
     (tester) async {
     var closed = false;
@@ -584,25 +724,16 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    final beforePos = tester.widget<Positioned>(
-      find.ancestor(of: activeShareTransform(), matching: find.byType(Positioned)).first,
-    );
-    final beforeWidth = beforePos.width!;
-
-    // Tap Back to trigger close animation (420ms).
+    // Tap Back in gallery to trigger close animation (420ms).
     await tester.tap(find.text('Back'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
 
-    final midPos = tester.widget<Positioned>(
-      find.ancestor(of: activeShareTransform(), matching: find.byType(Positioned)).first,
+    final galleryOpacity = tester.widget<Opacity>(
+      find.ancestor(of: find.byKey(const ValueKey('share-template-gallery')), matching: find.byType(Opacity)).first,
     );
-    final stageOpacity = tester.widget<Opacity>(
-      find.ancestor(of: find.byType(ImagePreviewStage), matching: find.byType(Opacity)).first,
-    );
-    expect(midPos.width!, lessThan(beforeWidth * 0.9));
-    expect(stageOpacity.opacity, greaterThan(0.0));
-    expect(stageOpacity.opacity, lessThan(1.0));
+    expect(galleryOpacity.opacity, greaterThan(0.0));
+    expect(galleryOpacity.opacity, lessThan(1.0));
     expect(closed, isFalse);
 
     await tester.pumpAndSettle();

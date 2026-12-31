@@ -230,6 +230,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Enter detail preview from the template gallery.
+      expect(find.text('设置'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
+
       // Open level 1 settings dropdown.
       expect(find.text('设置'), findsOneWidget);
       await tester.tap(find.text('设置'));
@@ -359,6 +364,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+      await tester.pumpAndSettle();
+
       // Open Settings -> Date Format while language is Chinese.
       await tester.tap(find.text('设置'));
       await tester.pumpAndSettle();
@@ -471,6 +479,9 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('设置'));

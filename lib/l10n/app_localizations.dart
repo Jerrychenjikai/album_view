@@ -518,6 +518,36 @@ abstract class AppLocalizations {
   /// **'Tap photos below (up to 3) · Swipe left/right to switch style'**
   String get shareHint;
 
+  /// No description provided for @shareTemplatesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Templates'**
+  String get shareTemplatesTitle;
+
+  /// No description provided for @shareGalleryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap photos below (up to 3) · Tap a template to preview'**
+  String get shareGalleryHint;
+
+  /// No description provided for @shareCategoryPolaroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Polaroid & Desk'**
+  String get shareCategoryPolaroid;
+
+  /// No description provided for @shareCategoryGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery & Frames'**
+  String get shareCategoryGallery;
+
+  /// No description provided for @shareCategoryEditorial.
+  ///
+  /// In en, this message translates to:
+  /// **'Film & Print'**
+  String get shareCategoryEditorial;
+
   /// No description provided for @shareComposing.
   ///
   /// In en, this message translates to:

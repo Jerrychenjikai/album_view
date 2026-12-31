@@ -16,7 +16,8 @@
 
 只需构造一个 `ShareTemplateSpec` 并加入 `shareTemplateSpecs` 列表即可自动获得 3 级分辨率、静态导出、实况预览与原生实况导出能力：
 
-1. `backgroundAsset` / `backgroundPainter`：背景图路径或背景绘制函数。
+1. `category`：模板分类（`ShareTemplateCategory`，决定在模板预览界面所属的行）。
+2. `backgroundAsset` / `backgroundPainter`：背景图路径或背景绘制函数。
 2. `layouts`：1 张、2 张、3 张照片时按 `zOrder`（从底到顶）排列的 `ShareTemplateSlot` 列表，每个槽位给出归一化后的**四个角坐标 `quad = [tl, tr, br, bl]`**（可使用 `_rectQuad`、`_rotatedRectQuad`、`_outsetQuad`、`_buildCollageLayouts`、`_buildPrintLayouts` 辅助生成）。
 3. `hasPolaroidBorder`（**必填，同时决定贴纸逻辑**）：
    - `true`：自动绘制拍立得边框/留白/日期城市文案，并按每张照片走拍立得边框贴纸（`_drawHolidaySticker`）。

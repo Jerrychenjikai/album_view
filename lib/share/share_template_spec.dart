@@ -117,6 +117,7 @@ class ShareTemplateSlot {
 class ShareTemplateSpec {
   final String id;
   final String defaultLabel;
+  final ShareTemplateCategory category;
   final double canvasWidth;
   final double canvasHeight;
 
@@ -158,6 +159,7 @@ class ShareTemplateSpec {
   const ShareTemplateSpec({
     required this.id,
     required this.defaultLabel,
+    required this.category,
     required this.canvasWidth,
     required this.canvasHeight,
     required this.layouts,

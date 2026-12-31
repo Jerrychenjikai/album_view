@@ -239,6 +239,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareHint => '点下面的照片，最多三张 · 左右滑动换风格';
 
   @override
+  String get shareTemplatesTitle => '分享模板';
+
+  @override
+  String get shareGalleryHint => '点下面的照片，最多三张 · 点模板进入预览';
+
+  @override
+  String get shareCategoryPolaroid => '拍立得与桌面';
+
+  @override
+  String get shareCategoryGallery => '画廊与相框';
+
+  @override
+  String get shareCategoryEditorial => '胶片与排版';
+
+  @override
   String get shareComposing => '正在排版…';
 
   @override

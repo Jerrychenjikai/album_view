@@ -261,6 +261,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap photos below (up to 3) · Swipe left/right to switch style';
 
   @override
+  String get shareTemplatesTitle => 'Templates';
+
+  @override
+  String get shareGalleryHint =>
+      'Tap photos below (up to 3) · Tap a template to preview';
+
+  @override
+  String get shareCategoryPolaroid => 'Polaroid & Desk';
+
+  @override
+  String get shareCategoryGallery => 'Gallery & Frames';
+
+  @override
+  String get shareCategoryEditorial => 'Film & Print';
+
+  @override
   String get shareComposing => 'Composing…';
 
   @override

@@ -209,6 +209,7 @@ void main() {
             .setMockMethodCallHandler(pathProviderChannel, null);
         if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
       });
+      var liveCheckCalls = 0;
       await tester.runAsync(() async {
         await tester.pumpWidget(
           _wrap(
@@ -217,7 +218,10 @@ void main() {
               resolveOriginal: (_) async => null,
               onNeedThumbs: (_) {},
               onClose: () {},
-              checkLivePhoto: (asset) async => asset.id == 'live-1' || asset.id == 'live-3',
+              checkLivePhoto: (asset) async {
+                liveCheckCalls++;
+                return asset.id == 'live-1' || asset.id == 'live-3';
+              },
               resolveLivePhotoVideo: (asset) async => '/tmp/${asset.id}.mov',
               videoPlaybackFactory: () {
                 final p = _FakeShareVideoPlayback();
@@ -232,14 +236,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        for (var i = 0; i < 30; i++) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
-          if (find.byKey(const ValueKey('share-thumb-desk')).evaluate().isNotEmpty) break;
-        }
       });
 
-      // Initially nothing is picked: no LIVE badge.
+      // In template gallery mode, picking Live Photos does NOT check or render Live Photos.
       expect(find.byType(LivePhotoBadge), findsNothing);
 
       // Pick all 3 photos from the bottom thumbnail strip (live-1, still-2, live-3).
@@ -250,7 +249,26 @@ void main() {
       await tester.tapAt(const Offset(12 + 132 + 29, 600 - 12 - 38));
       await tester.pumpAndSettle();
 
-      // At least one picked photo is a Live Photo -> LIVE badge appears by default.
+      expect(liveCheckCalls, 0);
+      expect(find.byType(LivePhotoBadge), findsNothing);
+      expect(players, isEmpty);
+
+      // Enter detail preview mode by tapping the desk template card.
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('share-gallery-card-desk')));
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 30; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+          if (find.byKey(const ValueKey('share-thumb-desk')).evaluate().isNotEmpty &&
+              find.byType(LivePhotoBadge).evaluate().isNotEmpty) {
+            break;
+          }
+        }
+      });
+
+      // At least one picked photo is a Live Photo -> LIVE badge appears in detail preview.
+      expect(liveCheckCalls, greaterThan(0));
       expect(find.byType(LivePhotoBadge), findsOneWidget);
       expect(players, isEmpty);
 
