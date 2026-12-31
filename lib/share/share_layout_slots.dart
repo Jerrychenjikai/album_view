@@ -90,7 +90,7 @@ List<SharePhotoSlot> sharePhotoSlots({
 }) {
   final count = photoCount.clamp(0, 3);
   if (count <= 0) return const [];
-  final spec = _templateSpecsById[styleId];
+  final spec = shareTemplateSpecById(styleId);
   if (spec == null || count > spec.layouts.length) return const [];
   final slots = spec.layouts[count - 1];
   return [

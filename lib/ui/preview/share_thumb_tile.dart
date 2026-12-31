@@ -129,6 +129,7 @@ class ShareFlyingThumb extends StatelessWidget {
   final double stride;
   final double strip;
   final int pickOrder;
+  final String? badgeLabel;
   final VoidCallback onToggle;
   final VoidCallback onDragDown;
   final ValueChanged<double> onDragDelta;
@@ -149,6 +150,7 @@ class ShareFlyingThumb extends StatelessWidget {
     required this.stride,
     required this.strip,
     required this.pickOrder,
+    this.badgeLabel,
     required this.onToggle,
     required this.onDragDown,
     required this.onDragDelta,
@@ -199,12 +201,13 @@ class ShareFlyingThumb extends StatelessWidget {
                         right: 0,
                         top: 0,
                         child: Container(
-                          width: 16,
+                          constraints: const BoxConstraints(minWidth: 16),
                           height: 16,
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
                           alignment: Alignment.center,
                           color: DeskColors.amber,
                           child: Text(
-                            '${pickOrder + 1}',
+                            badgeLabel ?? '${pickOrder + 1}',
                             style: const TextStyle(
                               color: DeskColors.ink,
                               fontSize: 10,

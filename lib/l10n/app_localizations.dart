@@ -548,6 +548,102 @@ abstract class AppLocalizations {
   /// **'Film & Print'**
   String get shareCategoryEditorial;
 
+  /// No description provided for @shareCategoryCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get shareCategoryCustom;
+
+  /// No description provided for @shareAddTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'New Template'**
+  String get shareAddTemplate;
+
+  /// No description provided for @shareDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get shareDelete;
+
+  /// No description provided for @shareCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick up to 4 photos: 1st is background, rest go on top'**
+  String get shareCustomHint;
+
+  /// No description provided for @shareCustomSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Template saved'**
+  String get shareCustomSaved;
+
+  /// No description provided for @shareCustomNeedBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick at least 1 photo as background first'**
+  String get shareCustomNeedBackground;
+
+  /// No description provided for @shareMaxFour.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 4 photos (1 background + 3 photos)'**
+  String get shareMaxFour;
+
+  /// No description provided for @shareBgBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'BG'**
+  String get shareBgBadge;
+
+  /// No description provided for @sharePolaroidBorder.
+  ///
+  /// In en, this message translates to:
+  /// **'Polaroid Border'**
+  String get sharePolaroidBorder;
+
+  /// No description provided for @shareBlurBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Blur Background'**
+  String get shareBlurBackground;
+
+  /// No description provided for @shareLayoutArrangement.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo Layout'**
+  String get shareLayoutArrangement;
+
+  /// No description provided for @shareLayoutLandscapeOverlap.
+  ///
+  /// In en, this message translates to:
+  /// **'Overlap'**
+  String get shareLayoutLandscapeOverlap;
+
+  /// No description provided for @shareLayoutLandscapeRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Side by Side'**
+  String get shareLayoutLandscapeRow;
+
+  /// No description provided for @shareLayoutPortraitStagger.
+  ///
+  /// In en, this message translates to:
+  /// **'Staggered'**
+  String get shareLayoutPortraitStagger;
+
+  /// No description provided for @shareLayoutPortraitColumn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stacked'**
+  String get shareLayoutPortraitColumn;
+
+  /// No description provided for @shareCustomTemplateName.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom {index}'**
+  String shareCustomTemplateName(int index);
+
   /// No description provided for @shareComposing.
   ///
   /// In en, this message translates to:

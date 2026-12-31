@@ -23,11 +23,15 @@ class ShareSheetTopBar extends StatelessWidget {
   final int styleIndexInCategory;
   final int categoryStyleCount;
   final bool exporting;
+  final bool isCustomMode;
+  final bool canDeleteCustom;
+  final bool confirmingDelete;
   final GlobalKey exportKey;
   final Widget settingsMenu;
   final VoidCallback onCloseSheet;
   final VoidCallback onExitDetail;
   final VoidCallback onExport;
+  final VoidCallback? onDeleteCustom;
 
   const ShareSheetTopBar({
     super.key,
@@ -40,11 +44,15 @@ class ShareSheetTopBar extends StatelessWidget {
     required this.styleIndexInCategory,
     required this.categoryStyleCount,
     required this.exporting,
+    this.isCustomMode = false,
+    this.canDeleteCustom = false,
+    this.confirmingDelete = false,
     required this.exportKey,
     required this.settingsMenu,
     required this.onCloseSheet,
     required this.onExitDetail,
     required this.onExport,
+    this.onDeleteCustom,
   });
 
   @override
@@ -91,30 +99,70 @@ class ShareSheetTopBar extends StatelessWidget {
                 ignoring: detailExiting,
                 child: Opacity(
                   opacity: detailProgress.clamp(0.0, 1.0),
-                  child: Row(
-                    children: [
-                      TextButton(
-                        onPressed: onExitDetail,
-                        child: Text(l10n.back, style: const TextStyle(color: DeskColors.paper)),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${activeStyle!.localizedLabel(l10n)} · ${styleIndexInCategory + 1}/$categoryStyleCount',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: DeskColors.muted, fontSize: 13),
+                  child: () {
+                    final title = isCustomMode && categoryStyleCount <= 0
+                        ? l10n.shareAddTemplate
+                        : '${activeStyle!.localizedLabel(l10n)} · ${styleIndexInCategory + 1}/$categoryStyleCount';
+                    return Row(
+                      children: [
+                        TextButton(
+                          onPressed: onExitDetail,
+                          child: Text(l10n.back, style: const TextStyle(color: DeskColors.paper)),
                         ),
-                      ),
-                      settingsMenu,
-                      TextButton(
-                        key: exportKey,
-                        onPressed: onExport,
-                        child: Text(
-                          exporting ? '…' : l10n.export,
-                          style: const TextStyle(color: DeskColors.amber),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: DeskColors.muted, fontSize: 13),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
+                        if (isCustomMode && onDeleteCustom != null)
+                          IconButton(
+                            key: const ValueKey('share-custom-delete'),
+                            visualDensity: VisualDensity.compact,
+                            onPressed: canDeleteCustom ? onDeleteCustom : null,
+                            icon: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 160),
+                              child: confirmingDelete
+                                  ? Container(
+                                      key: const ValueKey('share-custom-delete-confirm'),
+                                      width: 26,
+                                      height: 26,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFFD9534F),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: const Icon(
+                                        Icons.check_rounded,
+                                        size: 17,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.delete_outline,
+                                      key: const ValueKey('share-custom-delete-idle'),
+                                      size: 20,
+                                      color: canDeleteCustom
+                                          ? DeskColors.muted
+                                          : DeskColors.muted.withValues(alpha: 0.35),
+                                    ),
+                            ),
+                          ),
+                        settingsMenu,
+                        TextButton(
+                          key: exportKey,
+                          onPressed: onExport,
+                          child: Text(
+                            exporting ? '…' : l10n.export,
+                            style: const TextStyle(color: DeskColors.amber),
+                          ),
+                        ),
+                      ],
+                    );
+                  }(),
                 ),
               ),
           ],
@@ -178,6 +226,7 @@ class ShareFloatingHint extends StatelessWidget {
 /// corner radius smoothly during hero flight to/from [ShareTemplateGallery].
 class SharePreviewCard extends StatelessWidget {
   final String styleId;
+  final String? itemKey;
   final bool isCurrent;
   final double popT;
   final Uint8List? thumbBytes;
@@ -190,6 +239,7 @@ class SharePreviewCard extends StatelessWidget {
   const SharePreviewCard({
     super.key,
     required this.styleId,
+    this.itemKey,
     required this.isCurrent,
     required this.popT,
     required this.thumbBytes,
@@ -218,7 +268,7 @@ class SharePreviewCard extends StatelessWidget {
       );
     }
     final card = SeamlessPreviewImage(
-      itemKey: styleId,
+      itemKey: itemKey ?? styleId,
       baseImage: thumb != null && thumb.isNotEmpty ? MemoryImage(thumb) : null,
       baseImageKey: ValueKey('share-thumb-$styleId'),
       highResImage: preview != null && preview.isNotEmpty ? MemoryImage(preview) : null,

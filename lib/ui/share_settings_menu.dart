@@ -4,6 +4,28 @@ import '../l10n/app_localizations.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
 
+/// Custom template editing options displayed in `ShareSettingsMenu` when
+/// editing or previewing a custom template.
+class ShareCustomTemplateOptions {
+  final bool hasPolaroidBorder;
+  final bool blurBackground;
+  final bool isLandscape;
+  final CustomShareLayoutArrangement arrangement;
+  final ValueChanged<bool> onHasPolaroidBorderChanged;
+  final ValueChanged<bool> onBlurBackgroundChanged;
+  final ValueChanged<CustomShareLayoutArrangement> onArrangementChanged;
+
+  const ShareCustomTemplateOptions({
+    required this.hasPolaroidBorder,
+    required this.blurBackground,
+    required this.isLandscape,
+    required this.arrangement,
+    required this.onHasPolaroidBorderChanged,
+    required this.onBlurBackgroundChanged,
+    required this.onArrangementChanged,
+  });
+}
+
 /// Per-photo Live Photo export settings displayed in `ShareSettingsMenu`.
 class ShareLivePhotoOption {
   final String assetId;
@@ -29,6 +51,8 @@ class ShareSettingsMenu extends StatelessWidget {
   final bool showCity;
   final bool showHolidayStickers;
   final List<ShareLivePhotoOption> livePhotoOptions;
+  final ShareCustomTemplateOptions? customOptions;
+  final bool compactButton;
   final ValueChanged<ShareCaptionFont> onCaptionFontChanged;
   final ValueChanged<String> onCaptionLanguageChanged;
   final ValueChanged<ShareDateFormat> onDateFormatChanged;
@@ -45,6 +69,8 @@ class ShareSettingsMenu extends StatelessWidget {
     required this.showCity,
     required this.showHolidayStickers,
     this.livePhotoOptions = const [],
+    this.customOptions,
+    this.compactButton = false,
     required this.onCaptionFontChanged,
     required this.onCaptionLanguageChanged,
     required this.onDateFormatChanged,
@@ -81,6 +107,9 @@ class ShareSettingsMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final isEnglish = captionLanguage != 'zh';
+    final custom = customOptions;
+    final polaroidEnabled = custom?.hasPolaroidBorder ?? true;
+    final disabledPaper = DeskColors.muted.withValues(alpha: 0.45);
     final menuStyle = MenuStyle(
       backgroundColor: const WidgetStatePropertyAll(DeskColors.raised),
       side: const WidgetStatePropertyAll(BorderSide(color: DeskColors.line)),
@@ -94,138 +123,238 @@ class ShareSettingsMenu extends StatelessWidget {
     return MenuAnchor(
       style: menuStyle,
       menuChildren: [
-        SubmenuButton(
-          menuStyle: menuStyle,
-          style: itemStyle,
-          menuChildren: [
-            for (final font in ShareCaptionFont.values)
-              MenuItemButton(
-                style: itemStyle,
-                leadingIcon: Icon(
-                  Icons.check,
-                  size: 16,
-                  color: captionFont == font ? DeskColors.amber : Colors.transparent,
-                ),
-                onPressed: () => onCaptionFontChanged(font),
-                child: Text(
-                  font.localizedLabel(l10n),
-                  style: TextStyle(
-                    color: captionFont == font ? DeskColors.amber : DeskColors.paper,
-                    fontFamily: font.fontFamily,
-                    fontSize: font == ShareCaptionFont.standard ? 13 : 15,
-                  ),
-                ),
-              ),
-          ],
-          child: Text(
-            l10n.shareSettingsFont,
-            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+        if (custom != null) ...[
+          CheckboxMenuButton(
+            value: custom.hasPolaroidBorder,
+            closeOnActivate: false,
+            style: itemStyle,
+            onChanged: (value) => custom.onHasPolaroidBorderChanged(value ?? !custom.hasPolaroidBorder),
+            child: Text(
+              l10n.sharePolaroidBorder,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
           ),
-        ),
-        SubmenuButton(
-          menuStyle: menuStyle,
-          style: itemStyle,
-          menuChildren: [
-            for (final entry in [('zh', l10n.shareLanguageZh), ('en', l10n.shareLanguageEn)])
-              MenuItemButton(
-                style: itemStyle,
-                leadingIcon: Icon(
-                  Icons.check,
-                  size: 16,
-                  color: captionLanguage == entry.$1 ? DeskColors.amber : Colors.transparent,
-                ),
-                onPressed: () => onCaptionLanguageChanged(entry.$1),
-                child: Text(
-                  entry.$2,
-                  style: TextStyle(
-                    color: captionLanguage == entry.$1 ? DeskColors.amber : DeskColors.paper,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-          ],
-          child: Text(
-            l10n.shareSettingsLanguage,
-            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+          CheckboxMenuButton(
+            value: custom.blurBackground,
+            closeOnActivate: false,
+            style: itemStyle,
+            onChanged: (value) => custom.onBlurBackgroundChanged(value ?? !custom.blurBackground),
+            child: Text(
+              l10n.shareBlurBackground,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
           ),
-        ),
-        SubmenuButton(
-          menuStyle: menuStyle,
-          style: itemStyle,
-          menuChildren: [
-            _sectionHeader(l10n.shareDateSeparator),
-            for (final separator in ShareDateSeparator.values)
-              MenuItemButton(
-                style: itemStyle,
-                closeOnActivate: false,
-                leadingIcon: Icon(
-                  Icons.check,
-                  size: 16,
-                  color: dateFormat.separator == separator ? DeskColors.amber : Colors.transparent,
-                ),
-                onPressed: () => onDateFormatChanged(dateFormat.copyWith(separator: separator)),
-                child: Text(
-                  sharePolaroidTimeLabel(
-                    _sampleDate,
-                    languageCode: captionLanguage,
-                    dateFormat: dateFormat.copyWith(separator: separator),
+          SubmenuButton(
+            menuStyle: menuStyle,
+            style: itemStyle,
+            menuChildren: [
+              for (final option in CustomShareLayoutArrangement.optionsFor(isLandscape: custom.isLandscape))
+                MenuItemButton(
+                  style: itemStyle,
+                  closeOnActivate: false,
+                  onPressed: () => custom.onArrangementChanged(option),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: custom.arrangement == option ? DeskColors.amber : Colors.transparent,
+                            width: 1.2,
+                          ),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Image.asset(
+                          option.iconAsset,
+                          width: 26,
+                          height: 26,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, _, _) => const SizedBox(width: 26, height: 26),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        option.localizedLabel(l10n),
+                        style: TextStyle(
+                          color: custom.arrangement == option ? DeskColors.amber : DeskColors.paper,
+                          fontWeight: custom.arrangement == option ? FontWeight.w600 : FontWeight.w400,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
                   ),
-                  style: TextStyle(
-                    color: dateFormat.separator == separator ? DeskColors.amber : DeskColors.paper,
-                    fontSize: 13,
+                ),
+            ],
+            child: Text(
+              l10n.shareLayoutArrangement,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
+          ),
+          const Divider(height: 8, thickness: 1, color: DeskColors.line),
+        ],
+        if (polaroidEnabled)
+          SubmenuButton(
+            menuStyle: menuStyle,
+            style: itemStyle,
+            menuChildren: [
+              for (final font in ShareCaptionFont.values)
+                MenuItemButton(
+                  style: itemStyle,
+                  leadingIcon: Icon(
+                    Icons.check,
+                    size: 16,
+                    color: captionFont == font ? DeskColors.amber : Colors.transparent,
+                  ),
+                  onPressed: () => onCaptionFontChanged(font),
+                  child: Text(
+                    font.localizedLabel(l10n),
+                    style: TextStyle(
+                      color: captionFont == font ? DeskColors.amber : DeskColors.paper,
+                      fontFamily: font.fontFamily,
+                      fontSize: font == ShareCaptionFont.standard ? 13 : 15,
+                    ),
                   ),
                 ),
-              ),
-            if (isEnglish) ...[
-              const Divider(height: 8, thickness: 1, color: DeskColors.line),
-              _sectionHeader(l10n.shareDateOrder),
-              for (final order in ShareDateOrder.values)
+            ],
+            child: Text(
+              l10n.shareSettingsFont,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
+          )
+        else
+          MenuItemButton(
+            style: itemStyle,
+            onPressed: null,
+            child: Text(
+              l10n.shareSettingsFont,
+              style: TextStyle(color: disabledPaper, fontSize: 13),
+            ),
+          ),
+        if (polaroidEnabled)
+          SubmenuButton(
+            menuStyle: menuStyle,
+            style: itemStyle,
+            menuChildren: [
+              for (final entry in [('zh', l10n.shareLanguageZh), ('en', l10n.shareLanguageEn)])
+                MenuItemButton(
+                  style: itemStyle,
+                  leadingIcon: Icon(
+                    Icons.check,
+                    size: 16,
+                    color: captionLanguage == entry.$1 ? DeskColors.amber : Colors.transparent,
+                  ),
+                  onPressed: () => onCaptionLanguageChanged(entry.$1),
+                  child: Text(
+                    entry.$2,
+                    style: TextStyle(
+                      color: captionLanguage == entry.$1 ? DeskColors.amber : DeskColors.paper,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+            ],
+            child: Text(
+              l10n.shareSettingsLanguage,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            ),
+          )
+        else
+          MenuItemButton(
+            style: itemStyle,
+            onPressed: null,
+            child: Text(
+              l10n.shareSettingsLanguage,
+              style: TextStyle(color: disabledPaper, fontSize: 13),
+            ),
+          ),
+        if (polaroidEnabled)
+          SubmenuButton(
+            menuStyle: menuStyle,
+            style: itemStyle,
+            menuChildren: [
+              _sectionHeader(l10n.shareDateSeparator),
+              for (final separator in ShareDateSeparator.values)
                 MenuItemButton(
                   style: itemStyle,
                   closeOnActivate: false,
                   leadingIcon: Icon(
                     Icons.check,
                     size: 16,
-                    color: dateFormat.order == order ? DeskColors.amber : Colors.transparent,
+                    color: dateFormat.separator == separator ? DeskColors.amber : Colors.transparent,
                   ),
-                  onPressed: () => onDateFormatChanged(dateFormat.copyWith(order: order)),
+                  onPressed: () => onDateFormatChanged(dateFormat.copyWith(separator: separator)),
                   child: Text(
-                    _orderLabel(l10n, order),
+                    sharePolaroidTimeLabel(
+                      _sampleDate,
+                      languageCode: captionLanguage,
+                      dateFormat: dateFormat.copyWith(separator: separator),
+                    ),
                     style: TextStyle(
-                      color: dateFormat.order == order ? DeskColors.amber : DeskColors.paper,
+                      color: dateFormat.separator == separator ? DeskColors.amber : DeskColors.paper,
                       fontSize: 13,
                     ),
                   ),
                 ),
+              if (isEnglish) ...[
+                const Divider(height: 8, thickness: 1, color: DeskColors.line),
+                _sectionHeader(l10n.shareDateOrder),
+                for (final order in ShareDateOrder.values)
+                  MenuItemButton(
+                    style: itemStyle,
+                    closeOnActivate: false,
+                    leadingIcon: Icon(
+                      Icons.check,
+                      size: 16,
+                      color: dateFormat.order == order ? DeskColors.amber : Colors.transparent,
+                    ),
+                    onPressed: () => onDateFormatChanged(dateFormat.copyWith(order: order)),
+                    child: Text(
+                      _orderLabel(l10n, order),
+                      style: TextStyle(
+                        color: dateFormat.order == order ? DeskColors.amber : DeskColors.paper,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+              ],
+              const Divider(height: 8, thickness: 1, color: DeskColors.line),
+              CheckboxMenuButton(
+                value: dateFormat.showYear,
+                closeOnActivate: false,
+                style: itemStyle,
+                onChanged: (value) => onDateFormatChanged(
+                  dateFormat.copyWith(showYear: value ?? !dateFormat.showYear),
+                ),
+                child: Text(
+                  l10n.shareDateShowYear,
+                  style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+                ),
+              ),
             ],
-            const Divider(height: 8, thickness: 1, color: DeskColors.line),
-            CheckboxMenuButton(
-              value: dateFormat.showYear,
-              closeOnActivate: false,
-              style: itemStyle,
-              onChanged: (value) => onDateFormatChanged(
-                dateFormat.copyWith(showYear: value ?? !dateFormat.showYear),
-              ),
-              child: Text(
-                l10n.shareDateShowYear,
-                style: const TextStyle(color: DeskColors.paper, fontSize: 13),
-              ),
+            child: Text(
+              l10n.shareSettingsDateFormat,
+              style: const TextStyle(color: DeskColors.paper, fontSize: 13),
             ),
-          ],
-          child: Text(
-            l10n.shareSettingsDateFormat,
-            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+          )
+        else
+          MenuItemButton(
+            style: itemStyle,
+            onPressed: null,
+            child: Text(
+              l10n.shareSettingsDateFormat,
+              style: TextStyle(color: disabledPaper, fontSize: 13),
+            ),
           ),
-        ),
         const Divider(height: 8, thickness: 1, color: DeskColors.line),
         CheckboxMenuButton(
-          value: showCity,
+          value: polaroidEnabled && showCity,
           closeOnActivate: false,
           style: itemStyle,
-          onChanged: (value) => onShowCityChanged(value ?? !showCity),
+          onChanged: polaroidEnabled ? (value) => onShowCityChanged(value ?? !showCity) : null,
           child: Text(
             l10n.shareShowCity,
-            style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+            style: TextStyle(color: polaroidEnabled ? DeskColors.paper : disabledPaper, fontSize: 13),
           ),
         ),
         CheckboxMenuButton(

@@ -277,6 +277,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareCategoryEditorial => 'Film & Print';
 
   @override
+  String get shareCategoryCustom => 'Custom';
+
+  @override
+  String get shareAddTemplate => 'New Template';
+
+  @override
+  String get shareDelete => 'Delete';
+
+  @override
+  String get shareCustomHint =>
+      'Pick up to 4 photos: 1st is background, rest go on top';
+
+  @override
+  String get shareCustomSaved => 'Template saved';
+
+  @override
+  String get shareCustomNeedBackground =>
+      'Pick at least 1 photo as background first';
+
+  @override
+  String get shareMaxFour => 'Up to 4 photos (1 background + 3 photos)';
+
+  @override
+  String get shareBgBadge => 'BG';
+
+  @override
+  String get sharePolaroidBorder => 'Polaroid Border';
+
+  @override
+  String get shareBlurBackground => 'Blur Background';
+
+  @override
+  String get shareLayoutArrangement => 'Photo Layout';
+
+  @override
+  String get shareLayoutLandscapeOverlap => 'Overlap';
+
+  @override
+  String get shareLayoutLandscapeRow => 'Side by Side';
+
+  @override
+  String get shareLayoutPortraitStagger => 'Staggered';
+
+  @override
+  String get shareLayoutPortraitColumn => 'Stacked';
+
+  @override
+  String shareCustomTemplateName(int index) {
+    return 'Custom $index';
+  }
+
+  @override
   String get shareComposing => 'Composing…';
 
   @override

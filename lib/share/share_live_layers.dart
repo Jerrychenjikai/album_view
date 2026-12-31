@@ -69,9 +69,75 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
   }
 
   ui.Image? backImage;
+  var disposeBackImage = false;
+  var backAlreadyBlurred = false;
   late final double cw;
   late final double ch;
-  if (spec.backgroundAsset != null && spec.backgroundAsset!.isNotEmpty) {
+  final tier = maxDimension != null && maxDimension <= shareThumbnailMaxDimension
+      ? 'thumb'
+      : (maxDimension != null && maxDimension <= sharePreviewMaxDimension ? 'preview' : 'full');
+  final tierMaxDim = switch (tier) {
+    'thumb' => shareThumbnailMaxDimension,
+    'preview' => sharePreviewMaxDimension,
+    _ => shareExportMaxDimension,
+  };
+  if (spec.backgroundBytes != null && spec.backgroundBytes!.isNotEmpty) {
+    final rawBg = await _decode(spec.backgroundBytes!);
+    if (rawBg != null) {
+      if (spec.blurBackground) {
+        backImage = await _renderCustomBgVariant(rawBg, targetMaxDim: tierMaxDim, blurred: true);
+        rawBg.dispose();
+        backAlreadyBlurred = true;
+      } else {
+        backImage = rawBg;
+      }
+      disposeBackImage = true;
+    }
+    cw = spec.canvasWidth > 0 ? spec.canvasWidth : (backImage?.width.toDouble() ?? 3456.0);
+    ch = spec.canvasHeight > 0 ? spec.canvasHeight : (backImage?.height.toDouble() ?? 2304.0);
+  } else if (spec.backgroundFilePath != null && spec.backgroundFilePath!.isNotEmpty) {
+    final tierPath = customBackgroundTierPath(
+      spec.backgroundFilePath!,
+      tier: tier,
+      blurred: spec.blurBackground,
+    );
+    final cached = _customBgMemoryCache[tierPath];
+    if (cached != null) {
+      backImage = cached;
+      backAlreadyBlurred = spec.blurBackground;
+    } else if (await File(tierPath).exists()) {
+      final loaded = await _decode(await File(tierPath).readAsBytes());
+      if (loaded != null) {
+        _customBgMemoryCache[tierPath] = loaded;
+        backImage = loaded;
+        backAlreadyBlurred = spec.blurBackground;
+      }
+    } else {
+      final fallbackFile = File(spec.backgroundFilePath!);
+      if (await fallbackFile.exists()) {
+        final rawBg = await _decode(await fallbackFile.readAsBytes());
+        if (rawBg != null) {
+          final rendered = await _renderCustomBgVariant(
+            rawBg,
+            targetMaxDim: tierMaxDim,
+            blurred: spec.blurBackground,
+          );
+          rawBg.dispose();
+          _customBgMemoryCache[tierPath] = rendered;
+          backImage = rendered;
+          backAlreadyBlurred = spec.blurBackground;
+          final jpg = await _encodeUiImageJpg(rendered);
+          if (jpg.isNotEmpty) {
+            try {
+              await File(tierPath).writeAsBytes(jpg, flush: true);
+            } catch (_) {}
+          }
+        }
+      }
+    }
+    cw = spec.canvasWidth > 0 ? spec.canvasWidth : (backImage?.width.toDouble() ?? 3456.0);
+    ch = spec.canvasHeight > 0 ? spec.canvasHeight : (backImage?.height.toDouble() ?? 2304.0);
+  } else if (spec.backgroundAsset != null && spec.backgroundAsset!.isNotEmpty) {
     backImage = await _background(spec.backgroundAsset!);
     cw = backImage.width.toDouble();
     ch = backImage.height.toDouble();
@@ -108,10 +174,22 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
   final grain = spec.grain > 0 ? await _grainImage() : null;
   final warmed = <ui.Image>[];
 
-  // 1. Background (asset image and/or programmatic painter).
+  // 1. Background (asset/file/memory image with optional blur, and/or programmatic painter).
   addStep((canvas) async {
     if (backImage != null) {
-      canvas.drawImage(backImage, Offset.zero, Paint()..filterQuality = FilterQuality.medium);
+      final dst = Rect.fromLTWH(0, 0, cw, ch);
+      final src = Rect.fromLTWH(0, 0, backImage.width.toDouble(), backImage.height.toDouble());
+      final paint = Paint()..filterQuality = FilterQuality.medium;
+      if (spec.blurBackground && !backAlreadyBlurred) {
+        final sigma = math.max(cw, ch) * 0.014;
+        paint.imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp);
+        canvas.save();
+        canvas.clipRect(dst);
+        canvas.drawImageRect(backImage, src, dst, paint);
+        canvas.restore();
+      } else {
+        canvas.drawImageRect(backImage, src, dst, paint);
+      }
     }
     if (spec.backgroundPainter != null) {
       await spec.backgroundPainter!(canvas, cw, ch, decoded, spec, watermark, grain);
@@ -219,6 +297,9 @@ Future<({List<ui.Image> stageImages, List<SharePhotoSlot> liveSlots})> _renderSh
   for (final image in warmed) {
     image.dispose();
   }
+  if (disposeBackImage) {
+    backImage?.dispose();
+  }
 
   return (stageImages: stageImages, liveSlots: liveSlots);
 }
@@ -240,7 +321,7 @@ Future<ShareCardLayers> composeShareCardLayers(
   bool showHolidayStickers = true,
   int maxDimension = sharePreviewMaxDimension,
 }) async {
-  final spec = _templateSpecsById[styleId];
+  final spec = shareTemplateSpecById(styleId);
   if (spec == null) throw StateError('还没有这个风格');
 
   final rendered = await _renderShareTemplateStages(

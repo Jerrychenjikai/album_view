@@ -122,8 +122,18 @@ class ShareTemplateSpec {
   final double canvasHeight;
 
   /// Background image asset path, or `null` when drawn programmatically by
-  /// [backgroundPainter].
+  /// [backgroundPainter] or provided via [backgroundFilePath] / [backgroundBytes].
   final String? backgroundAsset;
+
+  /// Optional local file path for a user-supplied custom template background.
+  final String? backgroundFilePath;
+
+  /// Optional in-memory background bytes (used while editing an unsaved custom
+  /// template).
+  final Uint8List? backgroundBytes;
+
+  /// Whether to apply a Gaussian blur filter to the background image.
+  final bool blurBackground;
 
   /// Optional programmatic background painter (for templates without an image
   /// asset, or extra lighting painted on top of [backgroundAsset]).
@@ -165,6 +175,9 @@ class ShareTemplateSpec {
     required this.layouts,
     required this.hasPolaroidBorder,
     this.backgroundAsset,
+    this.backgroundFilePath,
+    this.backgroundBytes,
+    this.blurBackground = false,
     this.backgroundPainter,
     this.saturate = 1.0,
     this.warm = 0,

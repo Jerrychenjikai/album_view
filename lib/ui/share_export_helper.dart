@@ -6,9 +6,97 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/media_asset.dart';
+import '../models/world_cities.dart';
 import '../share/share_card.dart';
 import '../share/share_live_photo_composer.dart';
 import 'preview/share_thumb_tile.dart';
+
+/// Reads encoded bytes for a single [asset], preferring thumbnails when
+/// [useThumbnails] is `true` and originals otherwise.
+Future<Uint8List?> loadShareAssetBytes(
+  MediaAsset asset, {
+  required bool useThumbnails,
+  required Future<String?> Function(MediaAsset asset) resolveOriginal,
+  required void Function(MediaAsset asset) onNeedThumb,
+}) async {
+  if (useThumbnails) {
+    final memory = asset.thumbnailBytes;
+    if (memory != null && memory.isNotEmpty) return memory;
+    final thumb = asset.thumbnailPath;
+    if (thumb != null && thumb.isNotEmpty && await File(thumb).exists()) {
+      return File(thumb).readAsBytes();
+    }
+    onNeedThumb(asset);
+    try {
+      final path = await resolveOriginal(asset);
+      if (path != null && path.isNotEmpty && await File(path).exists()) {
+        return await File(path).readAsBytes();
+      }
+    } catch (_) {}
+    return null;
+  }
+  try {
+    final path = await resolveOriginal(asset);
+    if (path != null && path.isNotEmpty && await File(path).exists()) {
+      return await File(path).readAsBytes();
+    }
+  } catch (_) {}
+  final thumb = asset.thumbnailPath;
+  if (thumb != null && thumb.isNotEmpty && await File(thumb).exists()) {
+    return File(thumb).readAsBytes();
+  }
+  final memory = asset.thumbnailBytes;
+  if (memory != null && memory.isNotEmpty) return memory;
+  onNeedThumb(asset);
+  return null;
+}
+
+/// Builds a [ShareRenderPayload] for [assets] with the current caption and
+/// holiday sticker settings.
+Future<ShareRenderPayload> collectSharePayload({
+  required List<MediaAsset> assets,
+  required bool useThumbnails,
+  required Future<String?> Function(MediaAsset asset) resolveOriginal,
+  required void Function(MediaAsset asset) onNeedThumb,
+  required String watermark,
+  required String languageCode,
+  required ShareCaptionFont captionFont,
+  required ShareDateFormat dateFormat,
+  required bool showCity,
+  required bool showHolidayStickers,
+  required int stickerRoll,
+}) async {
+  final photos = <Uint8List>[];
+  final photoDates = <DateTime?>[];
+  final photoLocations = <String?>[];
+  final photoSeeds = <String>[];
+  for (final asset in assets) {
+    final bytes = await loadShareAssetBytes(
+      asset,
+      useThumbnails: useThumbnails,
+      resolveOriginal: resolveOriginal,
+      onNeedThumb: onNeedThumb,
+    );
+    if (bytes != null && bytes.isNotEmpty) {
+      photos.add(bytes);
+      photoDates.add(asset.createdAt);
+      final city = showCity ? asset.gps?.cityName : null;
+      photoLocations.add(city == null || city.isEmpty ? null : localizeCityName(city, languageCode));
+      photoSeeds.add(stickerRoll == 0 ? '${asset.id}-share' : '${asset.id}-share-$stickerRoll');
+    }
+  }
+  return ShareRenderPayload(
+    photos: photos,
+    dates: photoDates,
+    locations: photoLocations,
+    seeds: photoSeeds,
+    watermark: watermark,
+    languageCode: languageCode,
+    captionFont: captionFont,
+    dateFormat: dateFormat,
+    showHolidayStickers: showHolidayStickers,
+  );
+}
 
 /// Composes multi-layer Live Photo assets for a share card and invokes either
 /// [customExporter] or the platform [ShareLivePhotoComposer.exportAndShare].

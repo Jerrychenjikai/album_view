@@ -254,6 +254,56 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareCategoryEditorial => '胶片与排版';
 
   @override
+  String get shareCategoryCustom => '自定义';
+
+  @override
+  String get shareAddTemplate => '新建模板';
+
+  @override
+  String get shareDelete => '删除';
+
+  @override
+  String get shareCustomHint => '最多选 4 张：第 1 张为背景，后 3 张放在背景上';
+
+  @override
+  String get shareCustomSaved => '模板已保存';
+
+  @override
+  String get shareCustomNeedBackground => '请先选择至少 1 张照片作为背景';
+
+  @override
+  String get shareMaxFour => '最多四张（1 张背景 + 3 张照片）';
+
+  @override
+  String get shareBgBadge => '背';
+
+  @override
+  String get sharePolaroidBorder => '拍立得边框';
+
+  @override
+  String get shareBlurBackground => '背景高斯模糊';
+
+  @override
+  String get shareLayoutArrangement => '照片排列';
+
+  @override
+  String get shareLayoutLandscapeOverlap => '三张重叠';
+
+  @override
+  String get shareLayoutLandscapeRow => '三张并排';
+
+  @override
+  String get shareLayoutPortraitStagger => '三张错落';
+
+  @override
+  String get shareLayoutPortraitColumn => '三张并列';
+
+  @override
+  String shareCustomTemplateName(int index) {
+    return '自定义 $index';
+  }
+
+  @override
   String get shareComposing => '正在排版…';
 
   @override

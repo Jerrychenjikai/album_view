@@ -25,6 +25,7 @@ class ShareTemplateGallery extends StatefulWidget {
 
   final void Function(String styleId, bool visible) onVisibleChanged;
   final void Function(int categoryIndex, int styleIndex) onSelectTemplate;
+  final VoidCallback? onAddCustomTemplate;
 
   const ShareTemplateGallery({
     super.key,
@@ -34,6 +35,7 @@ class ShareTemplateGallery extends StatefulWidget {
     this.hiddenStyleId,
     required this.onVisibleChanged,
     required this.onSelectTemplate,
+    this.onAddCustomTemplate,
   });
 
   static const double cardHeight = 148.0;
@@ -137,38 +139,48 @@ class ShareTemplateGalleryState extends State<ShareTemplateGallery> {
               ),
               SizedBox(
                 height: ShareTemplateGallery.cardHeight + ShareTemplateGallery._labelHeight,
-                child: ListView.builder(
-                  key: ValueKey('share-category-row-${group.category.name}'),
-                  controller: _controllerFor(group.category),
-                  scrollDirection: Axis.horizontal,
-                  cacheExtent: 0,
-                  addAutomaticKeepAlives: false,
-                  padding: EdgeInsets.only(
-                    left: 16 + widget.horizontalPadding.left,
-                    right: 16 + widget.horizontalPadding.right,
-                  ),
-                  itemCount: group.styles.length,
-                  itemBuilder: (context, styleIndex) {
-                    final style = group.styles[styleIndex];
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        right: styleIndex < group.styles.length - 1
-                            ? ShareTemplateGallery._cardGap
-                            : 0,
-                      ),
-                      child: _ShareTemplateGalleryCard(
-                        key: ValueKey('share-gallery-card-${style.id}'),
-                        thumbKey: _thumbKeyFor(style.id),
-                        style: style,
-                        cardHeight: ShareTemplateGallery.cardHeight,
-                        thumbBytes: widget.thumbCards[style.id]?.bytes,
-                        hidden: widget.hiddenStyleId == style.id,
-                        onVisibleChanged: widget.onVisibleChanged,
-                        onTap: () => widget.onSelectTemplate(categoryIndex, styleIndex),
-                      ),
-                    );
-                  },
-                ),
+                child: () {
+                  final showAdd = group.category == ShareTemplateCategory.custom &&
+                      widget.onAddCustomTemplate != null;
+                  final totalCount = group.styles.length + (showAdd ? 1 : 0);
+                  return ListView.builder(
+                    key: ValueKey('share-category-row-${group.category.name}'),
+                    controller: _controllerFor(group.category),
+                    scrollDirection: Axis.horizontal,
+                    cacheExtent: 0,
+                    addAutomaticKeepAlives: false,
+                    padding: EdgeInsets.only(
+                      left: 16 + widget.horizontalPadding.left,
+                      right: 16 + widget.horizontalPadding.right,
+                    ),
+                    itemCount: totalCount,
+                    itemBuilder: (context, itemIndex) {
+                      final isLast = itemIndex == totalCount - 1;
+                      if (showAdd && itemIndex == group.styles.length) {
+                        return _AddCustomTemplateCard(
+                          cardHeight: ShareTemplateGallery.cardHeight,
+                          onTap: widget.onAddCustomTemplate!,
+                        );
+                      }
+                      final style = group.styles[itemIndex];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          right: isLast ? 0 : ShareTemplateGallery._cardGap,
+                        ),
+                        child: _ShareTemplateGalleryCard(
+                          key: ValueKey('share-gallery-card-${style.id}'),
+                          thumbKey: _thumbKeyFor(style.id),
+                          style: style,
+                          cardHeight: ShareTemplateGallery.cardHeight,
+                          thumbBytes: widget.thumbCards[style.id]?.bytes,
+                          hidden: widget.hiddenStyleId == style.id,
+                          onVisibleChanged: widget.onVisibleChanged,
+                          onTap: () => widget.onSelectTemplate(categoryIndex, itemIndex),
+                        ),
+                      );
+                    },
+                  );
+                }(),
               ),
             ],
           ),
@@ -274,6 +286,55 @@ class _ShareTemplateGalleryCardState extends State<_ShareTemplateGalleryCard> {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 color: DeskColors.paper,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddCustomTemplateCard extends StatelessWidget {
+  final double cardHeight;
+  final VoidCallback onTap;
+
+  const _AddCustomTemplateCard({required this.cardHeight, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final cardWidth = cardHeight * 1.15;
+    return GestureDetector(
+      key: const ValueKey('share-add-custom-template'),
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        width: cardWidth,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: cardWidth,
+              height: cardHeight,
+              decoration: BoxDecoration(
+                color: DeskColors.raised.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(ShareTemplateGallery.cardRadius),
+                border: Border.all(color: DeskColors.amber.withValues(alpha: 0.55), width: 1.2),
+              ),
+              child: const Center(
+                child: Icon(Icons.add_rounded, size: 36, color: DeskColors.amber),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.shareAddTemplate,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: DeskColors.amber,
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),

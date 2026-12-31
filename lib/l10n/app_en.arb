@@ -131,6 +131,29 @@
   "shareCategoryPolaroid": "Polaroid & Desk",
   "shareCategoryGallery": "Gallery & Frames",
   "shareCategoryEditorial": "Film & Print",
+  "shareCategoryCustom": "Custom",
+  "shareAddTemplate": "New Template",
+  "shareDelete": "Delete",
+  "shareCustomHint": "Pick up to 4 photos: 1st is background, rest go on top",
+  "shareCustomSaved": "Template saved",
+  "shareCustomNeedBackground": "Pick at least 1 photo as background first",
+  "shareMaxFour": "Up to 4 photos (1 background + 3 photos)",
+  "shareBgBadge": "BG",
+  "sharePolaroidBorder": "Polaroid Border",
+  "shareBlurBackground": "Blur Background",
+  "shareLayoutArrangement": "Photo Layout",
+  "shareLayoutLandscapeOverlap": "Overlap",
+  "shareLayoutLandscapeRow": "Side by Side",
+  "shareLayoutPortraitStagger": "Staggered",
+  "shareLayoutPortraitColumn": "Stacked",
+  "shareCustomTemplateName": "Custom {index}",
+  "@shareCustomTemplateName": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
   "shareComposing": "Composing…",
   "shareStyleDesk": "Wood Desk",
   "shareStyleBoard": "Corkboard",

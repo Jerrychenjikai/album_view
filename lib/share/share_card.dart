@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -5,12 +7,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/holiday.dart';
 import '../timeline/day_number.dart';
 import '../timeline/time_resolution.dart';
 
+part 'custom_share_template.dart';
 part 'share_film.dart';
 part 'share_layout_slots.dart';
 part 'share_live_layers.dart';
@@ -21,18 +26,39 @@ part 'share_templates.dart';
 const int sharePhotoLimit = 100;
 const int shareThumbnailMaxDimension = 420;
 const int sharePreviewMaxDimension = 1728;
+const int shareExportMaxDimension = 3456;
 
 /// Logical category for grouping share templates in the template gallery.
 enum ShareTemplateCategory {
   polaroid,
   gallery,
-  editorial;
+  editorial,
+  custom;
 
   String localizedLabel(AppLocalizations l10n) => switch (this) {
         ShareTemplateCategory.polaroid => l10n.shareCategoryPolaroid,
         ShareTemplateCategory.gallery => l10n.shareCategoryGallery,
         ShareTemplateCategory.editorial => l10n.shareCategoryEditorial,
+        ShareTemplateCategory.custom => l10n.shareCategoryCustom,
       };
+}
+
+final Map<String, ShareTemplateSpec> _customTemplateSpecsById = {};
+
+/// Looks up a built-in or registered custom [ShareTemplateSpec] by [id].
+ShareTemplateSpec? shareTemplateSpecById(String id) =>
+    _templateSpecsById[id] ?? _customTemplateSpecsById[id];
+
+/// Registers (or updates) a custom template spec so all share rendering
+/// pipelines (`composeShareCard*`, `composeShareCardLayers`, `sharePhotoSlots`)
+/// can resolve it by `spec.id`.
+void registerCustomShareTemplateSpec(ShareTemplateSpec spec) {
+  _customTemplateSpecsById[spec.id] = spec;
+}
+
+/// Removes a custom template spec from the runtime registry.
+void unregisterCustomShareTemplateSpec(String id) {
+  _customTemplateSpecsById.remove(id);
 }
 
 class ShareStyle {
@@ -42,7 +68,7 @@ class ShareStyle {
 
   const ShareStyle(this.id, this.label, this.category);
 
-  ShareTemplateSpec? get spec => _templateSpecsById[id];
+  ShareTemplateSpec? get spec => shareTemplateSpecById(id);
 
   bool get isPortrait => spec?.isPortrait ?? false;
 
@@ -77,18 +103,27 @@ final List<ShareStyle> shareStyles = [
   for (final spec in shareTemplateSpecs) ShareStyle(spec.id, spec.defaultLabel, spec.category),
 ];
 
-/// Share styles grouped by [ShareTemplateCategory] for the template gallery.
-final List<ShareTemplateGroup> shareTemplateGroups = [
-  for (final category in ShareTemplateCategory.values)
-    if (shareStyles.any((style) => style.category == category))
-      ShareTemplateGroup(
-        category: category,
-        styles: [
-          for (final style in shareStyles)
-            if (style.category == category) style,
-        ],
-      ),
-];
+/// Share styles grouped by [ShareTemplateCategory] for the template gallery
+/// (built-in categories plus optional saved custom templates).
+List<ShareTemplateGroup> buildShareTemplateGroups([List<ShareStyle> customStyles = const []]) {
+  return [
+    for (final category in ShareTemplateCategory.values)
+      if (category == ShareTemplateCategory.custom)
+        ShareTemplateGroup(category: category, styles: List<ShareStyle>.from(customStyles))
+      else if (shareStyles.any((style) => style.category == category))
+        ShareTemplateGroup(
+          category: category,
+          styles: [
+            for (final style in shareStyles)
+              if (style.category == category) style,
+          ],
+        ),
+  ];
+}
+
+/// Built-in share styles grouped by [ShareTemplateCategory] (including the
+/// empty Custom shelf).
+final List<ShareTemplateGroup> shareTemplateGroups = buildShareTemplateGroups();
 
 /// Font options for date and location captions on exported Polaroid borders.
 enum ShareCaptionFont {
@@ -319,7 +354,7 @@ Future<ui.Image> _composeShareCardImage(
   bool showHolidayStickers = true,
   int? maxDimension,
 }) async {
-  final spec = _templateSpecsById[styleId];
+  final spec = shareTemplateSpecById(styleId);
   if (spec == null) throw StateError('还没有这个风格');
   final rendered = await _renderShareTemplateStages(
     photos,
