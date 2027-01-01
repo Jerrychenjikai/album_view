@@ -278,6 +278,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareBgBadge => '背';
 
   @override
+  String get shareBorderStyle => '边框';
+
+  @override
+  String get shareBorderPolaroid => '拍立得边框';
+
+  @override
+  String get shareBorderThin => '细边框';
+
+  @override
+  String get shareBorderNone => '无边框';
+
+  @override
   String get sharePolaroidBorder => '拍立得边框';
 
   @override

@@ -141,13 +141,10 @@ class _TimelineBoardState extends State<TimelineBoard> with TickerProviderStateM
     if (sig != _prevSig) {
       final reduce = MediaQuery.disableAnimationsOf(context);
       final previous = _prevBatches;
-      final skip = loading ||
-          _wasLoading ||
-          reduce ||
-          previous == null ||
-          previous.isEmpty ||
-          widget.batches.isEmpty;
-      if (!skip) {
+      final resolutionChanged = (days - _prevResolutionDays).abs() > 1e-6;
+      final blockedByLoading = (loading || _wasLoading) && !resolutionChanged;
+      final cannotAnimate = reduce || previous == null || previous.isEmpty || widget.batches.isEmpty;
+      if (!blockedByLoading && !cannotAnimate) {
         final from = _flight == null ? previous : _visualBatches(ppd);
         final fromPpd = _flight == null ? _prevPpd : ppd;
         _begin(planResolutionFlight(
@@ -157,7 +154,7 @@ class _TimelineBoardState extends State<TimelineBoard> with TickerProviderStateM
           toPpd: ppd,
           coarser: days > _prevResolutionDays + 1e-6,
         ));
-      } else {
+      } else if (cannotAnimate) {
         _flight = null;
         _flightClock.stop();
       }
@@ -175,7 +172,9 @@ class _TimelineBoardState extends State<TimelineBoard> with TickerProviderStateM
     final to = widget.batches;
     _remember(sig, ppd, days);
     final reduce = MediaQuery.disableAnimationsOf(context);
-    if (loading || _wasLoading || reduce || from == null || from.isEmpty || to.isEmpty || _signature(from) == sig) {
+    final resolutionChanged = (days - fromDays).abs() > 1e-6;
+    final blockedByLoading = (loading || _wasLoading) && !resolutionChanged;
+    if (blockedByLoading || reduce || from == null || from.isEmpty || to.isEmpty || _signature(from) == sig) {
       _flight = null;
       _flightClock.stop();
       return;

@@ -7,21 +7,21 @@ import '../theme/app_theme.dart';
 /// Custom template editing options displayed in `ShareSettingsMenu` when
 /// editing or previewing a custom template.
 class ShareCustomTemplateOptions {
-  final bool hasPolaroidBorder;
+  final CustomShareBorderStyle borderStyle;
   final double blurStrength;
   final bool isLandscape;
   final CustomShareLayoutArrangement arrangement;
-  final ValueChanged<bool> onHasPolaroidBorderChanged;
+  final ValueChanged<CustomShareBorderStyle> onBorderStyleChanged;
   final ValueChanged<double> onBlurStrengthChanged;
   final ValueChanged<double> onBlurStrengthChangeEnd;
   final ValueChanged<CustomShareLayoutArrangement> onArrangementChanged;
 
   const ShareCustomTemplateOptions({
-    required this.hasPolaroidBorder,
+    required this.borderStyle,
     required this.blurStrength,
     required this.isLandscape,
     required this.arrangement,
-    required this.onHasPolaroidBorderChanged,
+    required this.onBorderStyleChanged,
     required this.onBlurStrengthChanged,
     required this.onBlurStrengthChangeEnd,
     required this.onArrangementChanged,
@@ -110,7 +110,7 @@ class ShareSettingsMenu extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final isEnglish = captionLanguage != 'zh';
     final custom = customOptions;
-    final polaroidEnabled = custom?.hasPolaroidBorder ?? true;
+    final polaroidEnabled = custom?.borderStyle.isPolaroid ?? true;
     final disabledPaper = DeskColors.muted.withValues(alpha: 0.45);
     final menuStyle = MenuStyle(
       backgroundColor: const WidgetStatePropertyAll(DeskColors.raised),
@@ -126,13 +126,27 @@ class ShareSettingsMenu extends StatelessWidget {
       style: menuStyle,
       menuChildren: [
         if (custom != null) ...[
-          CheckboxMenuButton(
-            value: custom.hasPolaroidBorder,
-            closeOnActivate: false,
+          SubmenuButton(
+            menuStyle: menuStyle,
             style: itemStyle,
-            onChanged: (value) => custom.onHasPolaroidBorderChanged(value ?? !custom.hasPolaroidBorder),
+            menuChildren: [
+              for (final style in CustomShareBorderStyle.values)
+                MenuItemButton(
+                  style: itemStyle,
+                  closeOnActivate: false,
+                  onPressed: () => custom.onBorderStyleChanged(style),
+                  child: Text(
+                    style.localizedLabel(l10n),
+                    style: TextStyle(
+                      color: custom.borderStyle == style ? DeskColors.amber : DeskColors.paper,
+                      fontWeight: custom.borderStyle == style ? FontWeight.w600 : FontWeight.w400,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+            ],
             child: Text(
-              l10n.sharePolaroidBorder,
+              l10n.shareBorderStyle,
               style: const TextStyle(color: DeskColors.paper, fontSize: 13),
             ),
           ),

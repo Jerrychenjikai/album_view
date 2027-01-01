@@ -606,14 +606,14 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       livePhotoOptions: _livePhotoOptions,
       customOptions: _isCustomDetailMode
           ? ShareCustomTemplateOptions(
-              hasPolaroidBorder: _custom.hasPolaroidBorder,
+              borderStyle: _custom.borderStyle,
               blurStrength: _custom.blurStrength,
               isLandscape: _custom.isLandscape,
               arrangement: _custom.arrangement,
-              onHasPolaroidBorderChanged: (v) {
+              onBorderStyleChanged: (v) {
                 setState(() {
                   _confirmingDelete = false;
-                  _custom.setHasPolaroidBorder(v);
+                  _custom.setBorderStyle(v);
                 });
                 unawaited(_autoSaveCustomTemplate(backgroundChanged: false));
                 _invalidateAndRebuild();

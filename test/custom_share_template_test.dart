@@ -58,12 +58,12 @@ void main() {
     for (final arrangement in CustomShareLayoutArrangement.values) {
       final cw = arrangement.isLandscape ? 3456.0 : 2304.0;
       final ch = arrangement.isLandscape ? 2304.0 : 3456.0;
-      for (final hasPolaroid in [true, false]) {
+      for (final borderStyle in CustomShareBorderStyle.values) {
         final layouts = buildCustomShareLayouts(
           cw: cw,
           ch: ch,
           arrangement: arrangement,
-          hasPolaroidBorder: hasPolaroid,
+          borderStyle: borderStyle,
           polaroidStyle: polaroid,
           marginFrac: 0.06,
         );
@@ -85,8 +85,8 @@ void main() {
               maxY = math.max(maxY, pt.dy);
             }
           }
-          // Non-Polaroid cards touch the exact 0.06 safe margin on at least one axis and are centered at (0.5, 0.5).
-          if (!hasPolaroid) {
+          // Borderless cards touch the exact 0.06 safe margin on at least one axis and are centered at (0.5, 0.5).
+          if (borderStyle == CustomShareBorderStyle.none) {
             expect((minX + maxX) / 2, closeTo(0.5, 0.01));
             expect((minY + maxY) / 2, closeTo(0.5, 0.01));
             final touchesHoriz = (maxX - minX - 0.88).abs() < 0.02;
@@ -114,7 +114,7 @@ void main() {
         backgroundPath: '',
         canvasWidth: 3456,
         canvasHeight: 2304,
-        hasPolaroidBorder: true,
+        borderStyle: CustomShareBorderStyle.polaroid,
         blurStrength: 0.0,
         arrangement: CustomShareLayoutArrangement.landscapeRow,
       );
@@ -155,19 +155,28 @@ void main() {
       expect(blurredThumb, isNotEmpty);
       expect(listEquals(sharpThumb, blurredThumb), isFalse);
 
-      // Non-Polaroid custom template draws bottom-center LightTable watermark.
-      await store.save(reloaded.first.copyWith(hasPolaroidBorder: false, blurStrength: 0.0));
-      final withWatermark = await composeShareCardPreview(
+      // Thin border renders a distinct frame AND draws bottom-center LightTable watermark pill.
+      await store.save(reloaded.first.copyWith(borderStyle: CustomShareBorderStyle.thin, blurStrength: 0.0));
+      final thinWithWatermark = await composeShareCardPreview(
         [photoBytes],
         styleId: 'custom_test_1',
         watermark: 'LightTable',
       );
-      final withoutWatermark = await composeShareCardPreview(
+      final thinWithoutWatermark = await composeShareCardPreview(
         [photoBytes],
         styleId: 'custom_test_1',
         watermark: '',
       );
-      expect(listEquals(withWatermark, withoutWatermark), isFalse);
+      expect(listEquals(thinWithWatermark, thinWithoutWatermark), isFalse);
+
+      // No border renders differently from thin border AND also draws bottom-center watermark pill.
+      await store.save(reloaded.first.copyWith(borderStyle: CustomShareBorderStyle.none, blurStrength: 0.0));
+      final noneWithWatermark = await composeShareCardPreview(
+        [photoBytes],
+        styleId: 'custom_test_1',
+        watermark: 'LightTable',
+      );
+      expect(listEquals(noneWithWatermark, thinWithWatermark), isFalse);
 
       // Delete template -> JSON empty and ALL 6 cached tier files removed.
       final afterDelete = await store.delete('custom_test_1');
@@ -241,10 +250,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Up to 4 photos (1 background + 3 photos)'), findsOneWidget);
 
-      // Open Settings -> verify custom options (blur is a Slider, not a checkbox).
+      // Open Settings -> verify custom options (Border submenu + Blur slider + Photo Layout).
       await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Polaroid Border'), findsOneWidget);
+      expect(find.text('Border'), findsOneWidget);
       expect(find.text('Blur Background'), findsOneWidget);
       expect(find.byKey(const ValueKey('share-blur-slider')), findsOneWidget);
       expect(find.text('Photo Layout'), findsOneWidget);
@@ -259,8 +268,13 @@ void main() {
       await tester.tap(find.text('Side by Side'));
       await tester.pumpAndSettle();
 
-      // Uncheck Polaroid Border -> Show City becomes disabled.
-      await tester.tap(find.text('Polaroid Border'));
+      // Open Border submenu -> Polaroid, Thin, and None appear; selecting Thin disables Show City.
+      await tester.tap(find.text('Border'));
+      await tester.pumpAndSettle();
+      expect(find.text('Polaroid Border'), findsOneWidget);
+      expect(find.text('Thin Border'), findsOneWidget);
+      expect(find.text('No Border'), findsOneWidget);
+      await tester.tap(find.text('Thin Border'));
       await tester.pumpAndSettle();
       final cityBox = find.ancestor(of: find.text('Show City'), matching: find.byType(CheckboxMenuButton));
       expect(tester.widget<CheckboxMenuButton>(cityBox).onChanged, isNull);

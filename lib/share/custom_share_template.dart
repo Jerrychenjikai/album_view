@@ -1,5 +1,29 @@
 part of 'share_card.dart';
 
+/// Border style choices for custom share templates.
+enum CustomShareBorderStyle {
+  polaroid,
+  thin,
+  none;
+
+  bool get isPolaroid => this == CustomShareBorderStyle.polaroid;
+
+  String localizedLabel(AppLocalizations l10n) => switch (this) {
+        CustomShareBorderStyle.polaroid => l10n.shareBorderPolaroid,
+        CustomShareBorderStyle.thin => l10n.shareBorderThin,
+        CustomShareBorderStyle.none => l10n.shareBorderNone,
+      };
+
+  static CustomShareBorderStyle fromName(String? raw) {
+    for (final value in CustomShareBorderStyle.values) {
+      if (value.name == raw) return value;
+    }
+    return CustomShareBorderStyle.polaroid;
+  }
+}
+
+const double _customThinBorderFrac = 0.022;
+
 /// Arrangement presets for custom share templates, keyed by background orientation.
 enum CustomShareLayoutArrangement {
   landscapeOverlap,
@@ -158,10 +182,11 @@ List<List<ShareTemplateSlot>> buildCustomShareLayouts({
   required double cw,
   required double ch,
   required CustomShareLayoutArrangement arrangement,
-  required bool hasPolaroidBorder,
+  required CustomShareBorderStyle borderStyle,
   required SharePolaroidStyle polaroidStyle,
   double marginFrac = 0.06,
 }) {
+  final hasPolaroidBorder = borderStyle.isPolaroid;
   final availW = cw * (1 - 2 * marginFrac);
   final availH = ch * (1 - 2 * marginFrac);
   return [
@@ -195,14 +220,17 @@ List<List<ShareTemplateSlot>> buildCustomShareLayouts({
                   showWatermark: card.mark,
                 );
               }
+              final inset = borderStyle == CustomShareBorderStyle.thin
+                  ? math.min(worldW, worldH) * _customThinBorderFrac
+                  : 0.0;
               return ShareTemplateSlot(
                 photoIndex: card.photoIndex,
                 showWatermark: card.mark,
                 quad: _rotatedRectQuad(
                   cx: worldCx,
                   cy: worldCy,
-                  w: worldW,
-                  h: worldH,
+                  w: worldW - inset * 2,
+                  h: worldH - inset * 2,
                   rot: card.rot,
                   cw: cw,
                   ch: ch,
@@ -212,6 +240,43 @@ List<List<ShareTemplateSlot>> buildCustomShareLayouts({
         ];
       }(),
   ];
+}
+
+void _paintCustomThinBorder(
+  Canvas canvas,
+  double cw,
+  double ch,
+  ShareTemplateSlot slot,
+  ShareTemplateSpec spec,
+  String watermark,
+) {
+  final pts = [for (final pt in slot.quad) Offset(pt.dx * cw, pt.dy * ch)];
+  final tl = pts[0];
+  final tr = pts[1];
+  final br = pts[2];
+  final bl = pts[3];
+  final center = (tl + tr + br + bl) / 4.0;
+  final topEdge = tr - tl;
+  final leftEdge = bl - tl;
+  final winW = (topEdge.distance + (br - bl).distance) / 2.0;
+  final winH = (leftEdge.distance + (br - tr).distance) / 2.0;
+  final rot = math.atan2(topEdge.dy, topEdge.dx);
+  final border = math.min(winW, winH) * (_customThinBorderFrac / (1 - _customThinBorderFrac * 2));
+  final outerW = winW + border * 2;
+  final outerH = winH + border * 2;
+  final rect = Rect.fromCenter(center: Offset.zero, width: outerW, height: outerH);
+
+  canvas.save();
+  canvas.translate(center.dx, center.dy);
+  canvas.rotate(rot);
+  canvas.drawRect(
+    rect.shift(Offset(0, border * 0.45)),
+    Paint()
+      ..color = const Color(0x45120E0A)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, (border * 0.9).clamp(4.0, 24.0)),
+  );
+  canvas.drawRect(rect, Paint()..color = _customPolaroidStyle.frame);
+  canvas.restore();
 }
 
 const SharePolaroidStyle _customPolaroidStyle = SharePolaroidStyle(
@@ -227,7 +292,7 @@ class CustomShareTemplate {
   final String backgroundPath;
   final double canvasWidth;
   final double canvasHeight;
-  final bool hasPolaroidBorder;
+  final CustomShareBorderStyle borderStyle;
   final double blurStrength;
   final CustomShareLayoutArrangement arrangement;
 
@@ -237,12 +302,14 @@ class CustomShareTemplate {
     required this.backgroundPath,
     required this.canvasWidth,
     required this.canvasHeight,
-    required this.hasPolaroidBorder,
+    required this.borderStyle,
     required this.blurStrength,
     required this.arrangement,
   });
 
   bool get isLandscape => canvasWidth >= canvasHeight;
+
+  bool get hasPolaroidBorder => borderStyle.isPolaroid;
 
   bool get blurBackground => blurStrength > 0.001;
 
@@ -251,7 +318,7 @@ class CustomShareTemplate {
     String? backgroundPath,
     double? canvasWidth,
     double? canvasHeight,
-    bool? hasPolaroidBorder,
+    CustomShareBorderStyle? borderStyle,
     double? blurStrength,
     CustomShareLayoutArrangement? arrangement,
   }) {
@@ -261,7 +328,7 @@ class CustomShareTemplate {
       backgroundPath: backgroundPath ?? this.backgroundPath,
       canvasWidth: canvasWidth ?? this.canvasWidth,
       canvasHeight: canvasHeight ?? this.canvasHeight,
-      hasPolaroidBorder: hasPolaroidBorder ?? this.hasPolaroidBorder,
+      borderStyle: borderStyle ?? this.borderStyle,
       blurStrength: (blurStrength ?? this.blurStrength).clamp(0.0, 1.0),
       arrangement: arrangement ?? this.arrangement,
     );
@@ -273,7 +340,7 @@ class CustomShareTemplate {
         'backgroundPath': backgroundPath,
         'canvasWidth': canvasWidth,
         'canvasHeight': canvasHeight,
-        'hasPolaroidBorder': hasPolaroidBorder,
+        'borderStyle': borderStyle.name,
         'blurStrength': blurStrength,
         'arrangement': arrangement.name,
       };
@@ -282,19 +349,14 @@ class CustomShareTemplate {
     final cw = (json['canvasWidth'] as num?)?.toDouble() ?? 3456.0;
     final ch = (json['canvasHeight'] as num?)?.toDouble() ?? 2304.0;
     final rawStrength = json['blurStrength'];
-    final double blurStrength;
-    if (rawStrength is num) {
-      blurStrength = rawStrength.toDouble().clamp(0.0, 1.0);
-    } else {
-      blurStrength = (json['blurBackground'] as bool?) == true ? 0.55 : 0.0;
-    }
+    final blurStrength = rawStrength is num ? rawStrength.toDouble().clamp(0.0, 1.0) : 0.0;
     return CustomShareTemplate(
       id: (json['id'] as String?) ?? 'custom_${DateTime.now().millisecondsSinceEpoch}',
       name: (json['name'] as String?) ?? 'Custom',
       backgroundPath: (json['backgroundPath'] as String?) ?? '',
       canvasWidth: cw,
       canvasHeight: ch,
-      hasPolaroidBorder: (json['hasPolaroidBorder'] as bool?) ?? true,
+      borderStyle: CustomShareBorderStyle.fromName(json['borderStyle'] as String?),
       blurStrength: blurStrength,
       arrangement: CustomShareLayoutArrangement.fromName(
         json['arrangement'] as String?,
@@ -326,6 +388,7 @@ class CustomShareTemplate {
       hasPolaroidBorder: hasPolaroidBorder,
       ink: _customPolaroidStyle.ink,
       polaroidStyle: hasPolaroidBorder ? _customPolaroidStyle : null,
+      slotFramePainter: borderStyle == CustomShareBorderStyle.thin ? _paintCustomThinBorder : null,
       foregroundPainter: hasPolaroidBorder
           ? null
           : (canvas, cw, ch, count, spec, watermark) {
@@ -337,7 +400,7 @@ class CustomShareTemplate {
         cw: normalized.width,
         ch: normalized.height,
         arrangement: effectiveArrangement,
-        hasPolaroidBorder: hasPolaroidBorder,
+        borderStyle: borderStyle,
         polaroidStyle: _customPolaroidStyle,
       ),
     );
@@ -418,28 +481,39 @@ Future<Uint8List> _encodeUiImageJpg(ui.Image image, {int quality = 88}) async {
 }
 
 void _paintCustomBottomWatermark(Canvas canvas, double cw, double ch, String watermark) {
-  final size = (math.min(cw, ch) * 0.022).clamp(26.0, 52.0);
+  final size = (math.min(cw, ch) * 0.020).clamp(24.0, 48.0);
   final painter = TextPainter(
     text: TextSpan(
       text: watermark,
       style: TextStyle(
-        color: const Color(0xE6F3DCB0),
+        color: const Color(0xF2F3EFE4),
         fontSize: size,
         fontWeight: FontWeight.w600,
         letterSpacing: size * 0.06,
-        shadows: [
-          Shadow(
-            color: const Color(0x8C1A1612),
-            blurRadius: size * 0.25,
-            offset: Offset(0, size * 0.06),
-          ),
-        ],
       ),
     ),
     textDirection: TextDirection.ltr,
   );
   painter.layout();
-  painter.paint(canvas, Offset((cw - painter.width) / 2, ch * 0.968 - painter.height / 2));
+  final padH = size * 0.65;
+  final padV = size * 0.24;
+  final pillW = painter.width + padH * 2;
+  final pillH = painter.height + padV * 2;
+  final cy = ch - pillH / 2 - ch * 0.012;
+  final pillRect = Rect.fromCenter(center: Offset(cw / 2, cy), width: pillW, height: pillH);
+  final pillRRect = RRect.fromRectAndRadius(pillRect, Radius.circular(pillH / 2));
+  canvas.drawRRect(
+    pillRRect,
+    Paint()..color = const Color(0xB81A1612),
+  );
+  canvas.drawRRect(
+    pillRRect,
+    Paint()
+      ..color = const Color(0x7AF3EFE4)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size * 0.055).clamp(1.5, 3.0),
+  );
+  painter.paint(canvas, Offset(pillRect.center.dx - painter.width / 2, pillRect.center.dy - painter.height / 2));
 }
 
 /// Computes the Gaussian blur sigma for a given rendered edge size and

@@ -14,7 +14,7 @@ class ShareCustomEditorController {
   List<CustomShareTemplate> templates = [];
   bool creatingNew = false;
   String? editingId;
-  bool hasPolaroidBorder = true;
+  CustomShareBorderStyle borderStyle = CustomShareBorderStyle.polaroid;
   double blurStrength = 0.0;
   bool blurScrubbing = false;
   Size canvasSize = const Size(3456.0, 2304.0);
@@ -51,7 +51,7 @@ class ShareCustomEditorController {
   void startNew() {
     creatingNew = true;
     editingId = null;
-    hasPolaroidBorder = true;
+    borderStyle = CustomShareBorderStyle.polaroid;
     blurStrength = 0.0;
     blurScrubbing = false;
     canvasSize = const Size(3456.0, 2304.0);
@@ -66,7 +66,7 @@ class ShareCustomEditorController {
   void loadExisting(CustomShareTemplate template) {
     creatingNew = false;
     editingId = template.id;
-    hasPolaroidBorder = template.hasPolaroidBorder;
+    borderStyle = template.borderStyle;
     blurStrength = template.blurStrength;
     blurScrubbing = false;
     canvasSize = Size(template.canvasWidth, template.canvasHeight);
@@ -131,8 +131,8 @@ class ShareCustomEditorController {
     syncRuntimeSpec();
   }
 
-  void setHasPolaroidBorder(bool value) {
-    hasPolaroidBorder = value;
+  void setBorderStyle(CustomShareBorderStyle value) {
+    borderStyle = value;
     syncRuntimeSpec();
   }
 
@@ -160,7 +160,7 @@ class ShareCustomEditorController {
         backgroundPath: hasMatchingSavedBg ? existing.backgroundPath : '',
         canvasWidth: canvasSize.width,
         canvasHeight: canvasSize.height,
-        hasPolaroidBorder: hasPolaroidBorder,
+        borderStyle: borderStyle,
         blurStrength: blurStrength,
         arrangement: arrangement,
       );
@@ -175,7 +175,7 @@ class ShareCustomEditorController {
     final updated = existing.copyWith(
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
-      hasPolaroidBorder: hasPolaroidBorder,
+      borderStyle: borderStyle,
       blurStrength: blurStrength,
       arrangement: arrangement,
     );
@@ -218,7 +218,7 @@ class ShareCustomEditorController {
       backgroundPath: existing?.backgroundPath ?? '',
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
-      hasPolaroidBorder: hasPolaroidBorder,
+      borderStyle: borderStyle,
       blurStrength: blurStrength,
       arrangement: arrangement,
     );

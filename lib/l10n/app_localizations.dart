@@ -596,6 +596,30 @@ abstract class AppLocalizations {
   /// **'BG'**
   String get shareBgBadge;
 
+  /// No description provided for @shareBorderStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Border'**
+  String get shareBorderStyle;
+
+  /// No description provided for @shareBorderPolaroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Polaroid Border'**
+  String get shareBorderPolaroid;
+
+  /// No description provided for @shareBorderThin.
+  ///
+  /// In en, this message translates to:
+  /// **'Thin Border'**
+  String get shareBorderThin;
+
+  /// No description provided for @shareBorderNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No Border'**
+  String get shareBorderNone;
+
   /// No description provided for @sharePolaroidBorder.
   ///
   /// In en, this message translates to:

@@ -303,6 +303,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareBgBadge => 'BG';
 
   @override
+  String get shareBorderStyle => 'Border';
+
+  @override
+  String get shareBorderPolaroid => 'Polaroid Border';
+
+  @override
+  String get shareBorderThin => 'Thin Border';
+
+  @override
+  String get shareBorderNone => 'No Border';
+
+  @override
   String get sharePolaroidBorder => 'Polaroid Border';
 
   @override
