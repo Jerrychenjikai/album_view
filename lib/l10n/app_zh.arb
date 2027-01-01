@@ -87,6 +87,8 @@
   "shareBorderPolaroid": "拍立得边框",
   "shareBorderThin": "细边框",
   "shareBorderNone": "无边框",
+  "shareBorderColor": "边框颜色",
+  "shareThemeColors": "背景主题色",
   "sharePolaroidBorder": "拍立得边框",
   "shareBlurBackground": "背景高斯模糊",
   "shareLayoutArrangement": "照片排列",

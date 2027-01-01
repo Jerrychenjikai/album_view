@@ -1,8 +1,8 @@
+import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' show Size;
+import 'dart:ui' show Color, Size;
 
-import 'package:flutter/foundation.dart';
-
+import '../share/custom_share_palette.dart';
 import '../share/share_card.dart';
 
 /// Manages custom share template persistence and live editor draft state for
@@ -15,6 +15,8 @@ class ShareCustomEditorController {
   bool creatingNew = false;
   String? editingId;
   CustomShareBorderStyle borderStyle = CustomShareBorderStyle.polaroid;
+  Color borderColor = const Color(defaultCustomBorderColorValue);
+  List<Color> themeColors = const [];
   double blurStrength = 0.0;
   bool blurScrubbing = false;
   Size canvasSize = const Size(3456.0, 2304.0);
@@ -52,6 +54,8 @@ class ShareCustomEditorController {
     creatingNew = true;
     editingId = null;
     borderStyle = CustomShareBorderStyle.polaroid;
+    borderColor = const Color(defaultCustomBorderColorValue);
+    themeColors = const [];
     blurStrength = 0.0;
     blurScrubbing = false;
     canvasSize = const Size(3456.0, 2304.0);
@@ -67,6 +71,8 @@ class ShareCustomEditorController {
     creatingNew = false;
     editingId = template.id;
     borderStyle = template.borderStyle;
+    borderColor = template.borderColor;
+    themeColors = const [];
     blurStrength = template.blurStrength;
     blurScrubbing = false;
     canvasSize = Size(template.canvasWidth, template.canvasHeight);
@@ -78,10 +84,21 @@ class ShareCustomEditorController {
     syncRuntimeSpec();
   }
 
+  Future<void> loadThemeColorsForExisting(CustomShareTemplate template) async {
+    if (template.backgroundPath.isEmpty) return;
+    final thumbPath = customBackgroundTierPath(template.backgroundPath, tier: 'thumb', blurred: false);
+    final file = await File(thumbPath).exists() ? File(thumbPath) : File(template.backgroundPath);
+    if (!await file.exists()) return;
+    final bytes = await file.readAsBytes();
+    if (editingId != template.id) return;
+    themeColors = extractBackgroundThemeColors(bytes, count: 5);
+  }
+
   void clearEditing() {
     creatingNew = false;
     editingId = null;
     blurScrubbing = false;
+    themeColors = const [];
     draftBackgroundBytes = null;
     draftBackgroundAssetId = null;
     savedBackgroundAssetId = null;
@@ -95,6 +112,7 @@ class ShareCustomEditorController {
     draftBackgroundAssetId = null;
     draftBackgroundBytes = null;
     draftBackgroundIsFullRes = false;
+    themeColors = const [];
     syncRuntimeSpec();
   }
 
@@ -127,12 +145,20 @@ class ShareCustomEditorController {
       if (arrangement.isLandscape != isLandscape) {
         arrangement = CustomShareLayoutArrangement.defaultFor(isLandscape: isLandscape);
       }
+      if (changed || themeColors.isEmpty) {
+        themeColors = extractBackgroundThemeColors(bytes, count: 5);
+      }
     }
     syncRuntimeSpec();
   }
 
   void setBorderStyle(CustomShareBorderStyle value) {
     borderStyle = value;
+    syncRuntimeSpec();
+  }
+
+  void setBorderColor(Color value) {
+    borderColor = value;
     syncRuntimeSpec();
   }
 
@@ -161,6 +187,7 @@ class ShareCustomEditorController {
         canvasWidth: canvasSize.width,
         canvasHeight: canvasSize.height,
         borderStyle: borderStyle,
+        borderColorValue: borderColor.toARGB32(),
         blurStrength: blurStrength,
         arrangement: arrangement,
       );
@@ -176,6 +203,7 @@ class ShareCustomEditorController {
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
       borderStyle: borderStyle,
+      borderColorValue: borderColor.toARGB32(),
       blurStrength: blurStrength,
       arrangement: arrangement,
     );
@@ -219,6 +247,7 @@ class ShareCustomEditorController {
       canvasWidth: canvasSize.width,
       canvasHeight: canvasSize.height,
       borderStyle: borderStyle,
+      borderColorValue: borderColor.toARGB32(),
       blurStrength: blurStrength,
       arrangement: arrangement,
     );

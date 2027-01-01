@@ -1,8 +1,59 @@
 part of 'share_sheet.dart';
 
+/// Preview update modes exposed by [_ShareSheetState] so settings controls
+/// (sliders, color wheel, toggles, submenus) are decoupled from rendering
+/// and caching internals.
+enum SharePreviewUpdateMode {
+  /// Single-flight coalesced low-resolution (420px) refresh for continuous
+  /// interactive scrubbing (e.g. blur slider or color wheel drag).
+  lowResLive,
+
+  /// Rebuilds only Live Photo overlay layers (keeps static thumbnail/preview intact).
+  liveLayersOnly,
+
+  /// Full refresh: updates thumbnail, medium (1728px) preview, and Live Photo
+  /// layers when active.
+  full,
+
+  /// Persists custom template JSON changes, then performs a full refresh.
+  fullAndSaveCustom,
+
+  /// Persists custom template JSON and regenerates the 3-tier blurred
+  /// background caches, then performs a full refresh.
+  fullAndRecacheBlur,
+}
+
 /// Card thumbnail, preview, and Live Photo layer rendering helpers for
 /// [_ShareSheetState].
 extension _ShareSheetRender on _ShareSheetState {
+  /// Unified entry point for any setting change (built-in or custom) to
+  /// request a preview refresh.
+  void _requestPreviewUpdate(SharePreviewUpdateMode mode) {
+    switch (mode) {
+      case SharePreviewUpdateMode.lowResLive:
+        final activeId = _activeStyle?.id;
+        if (activeId != null) _previewCards.remove(activeId);
+        unawaited(_pumpLowResLiveRender());
+      case SharePreviewUpdateMode.liveLayersOnly:
+        if (_liveShareActive && _activeStyle != null) {
+          unawaited(_ensureLiveLayers(_activeStyle!.id, _contentGen, _liveConfigGen));
+        }
+      case SharePreviewUpdateMode.full:
+        _invalidateAndRebuild();
+      case SharePreviewUpdateMode.fullAndSaveCustom:
+        unawaited(_saveAndFullRefresh(recacheBlur: false));
+      case SharePreviewUpdateMode.fullAndRecacheBlur:
+        unawaited(_saveAndFullRefresh(recacheBlur: true));
+    }
+  }
+
+  Future<void> _saveAndFullRefresh({required bool recacheBlur}) async {
+    if (_isCustomDetailMode) {
+      await _autoSaveCustomTemplate(backgroundChanged: false, recacheBlur: recacheBlur);
+      if (!mounted || !_inDetailPreview) return;
+    }
+    _invalidateAndRebuild();
+  }
   void _updateState(VoidCallback fn) {
     if (mounted) {
       // ignore: invalid_use_of_protected_member
@@ -87,18 +138,19 @@ extension _ShareSheetRender on _ShareSheetState {
     _updateState(() {});
   }
 
-  /// Single-flight coalesced low-res (420px) thumbnail rendering while the user
-  /// drags the blur strength slider: never starts a second render until the
-  /// previous one finishes, always catching up to the latest slider value.
-  Future<void> _pumpBlurScrubRender() async {
-    if (_blurScrubRendering) {
-      _blurScrubDirty = true;
+  /// Single-flight coalesced low-res (420px) thumbnail rendering for any
+  /// continuous interactive control (blur slider, color wheel, etc.): never
+  /// starts a second render until the previous one completes, always catching
+  /// up to the latest value.
+  Future<void> _pumpLowResLiveRender() async {
+    if (_liveScrubRendering) {
+      _liveScrubDirty = true;
       return;
     }
-    _blurScrubRendering = true;
+    _liveScrubRendering = true;
     try {
       do {
-        _blurScrubDirty = false;
+        _liveScrubDirty = false;
         final activeId = _activeStyle?.id;
         if (activeId == null || !_inDetailPreview) break;
         if (_custom.creatingNew && _pickedAssets.isEmpty) break;
@@ -122,21 +174,11 @@ extension _ShareSheetRender on _ShareSheetState {
           _thumbCards[activeId] = (gen: gen, bytes: thumb);
           _previewCards.remove(activeId);
         });
-      } while (_blurScrubDirty && mounted && _inDetailPreview && _custom.blurScrubbing);
+      } while (_liveScrubDirty && mounted && _inDetailPreview);
     } catch (_) {
     } finally {
-      _blurScrubRendering = false;
+      _liveScrubRendering = false;
     }
-  }
-
-  Future<void> _commitBlurStrength(double value) async {
-    _updateState(() {
-      _confirmingDelete = false;
-      _custom.setBlurStrength(value, scrubbing: false);
-    });
-    await _autoSaveCustomTemplate(backgroundChanged: false, recacheBlur: true);
-    if (!mounted || !_inDetailPreview) return;
-    _invalidateAndRebuild();
   }
 
   Future<void> _ensureLiveLayers(String styleId, int gen, int liveGen) async {

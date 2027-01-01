@@ -290,6 +290,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get shareBorderNone => '无边框';
 
   @override
+  String get shareBorderColor => '边框颜色';
+
+  @override
+  String get shareThemeColors => '背景主题色';
+
+  @override
   String get sharePolaroidBorder => '拍立得边框';
 
   @override

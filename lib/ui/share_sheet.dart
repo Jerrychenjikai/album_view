@@ -83,8 +83,8 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
   bool _detailExiting = false;
   bool _confirmingDelete = false;
   int _customSaveTicket = 0;
-  bool _blurScrubRendering = false;
-  bool _blurScrubDirty = false;
+  bool _liveScrubRendering = false;
+  bool _liveScrubDirty = false;
   ShareCaptionFont _captionFont = ShareCaptionFont.standard;
   String? _captionLanguage;
   ShareDateFormat _dateFormat = const ShareDateFormat();
@@ -363,7 +363,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     final group = _templateGroups[categoryIndex];
     if (group.category == ShareTemplateCategory.custom && styleIndex < group.styles.length) {
       final template = _custom.findById(group.styles[styleIndex].id);
-      if (template != null) _custom.loadExisting(template);
+      if (template != null) {
+        _custom.loadExisting(template);
+        _custom.loadThemeColorsForExisting(template).then((_) {
+          if (mounted) setState(() {});
+        });
+      }
     } else {
       _custom.clearEditing();
     }
@@ -524,7 +529,12 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _preview.resetAll();
     if (_isCustomDetailMode) {
       final template = _custom.findById(styles[next].id);
-      if (template != null) _custom.loadExisting(template);
+      if (template != null) {
+        _custom.loadExisting(template);
+        _custom.loadThemeColorsForExisting(template).then((_) {
+          if (mounted) setState(() {});
+        });
+      }
     }
     setState(() {
       _styleIndexInCategory = next;
@@ -536,41 +546,44 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _ensureStyleCards();
   }
 
+  void _applySetting(VoidCallback mutate, SharePreviewUpdateMode mode) {
+    setState(() {
+      _confirmingDelete = false;
+      mutate();
+    });
+    _requestPreviewUpdate(mode);
+  }
+
   void _setCaptionFont(ShareCaptionFont font) {
     if (_captionFont == font) return;
-    setState(() => _captionFont = font);
-    _invalidateAndRebuild();
+    _applySetting(() => _captionFont = font, SharePreviewUpdateMode.full);
   }
 
   void _setCaptionLanguage(String languageCode) {
     if (_effectiveCaptionLanguage == languageCode) return;
-    setState(() => _captionLanguage = languageCode);
-    _invalidateAndRebuild();
+    _applySetting(() => _captionLanguage = languageCode, SharePreviewUpdateMode.full);
   }
 
   void _setDateFormat(ShareDateFormat format) {
     if (_dateFormat == format) return;
-    setState(() => _dateFormat = format);
-    _invalidateAndRebuild();
+    _applySetting(() => _dateFormat = format, SharePreviewUpdateMode.full);
   }
 
   void _setShowCity(bool value) {
     if (_showCity == value) return;
-    setState(() => _showCity = value);
-    _invalidateAndRebuild();
+    _applySetting(() => _showCity = value, SharePreviewUpdateMode.full);
   }
 
   void _setShowHolidayStickers(bool value) {
     if (_showHolidayStickers == value) return;
-    setState(() {
+    _applySetting(() {
       _showHolidayStickers = value;
       if (value) {
         var next = _stickerRandom.nextInt(1 << 30) + 1;
         if (next == _stickerRoll) next++;
         _stickerRoll = next;
       }
-    });
-    _invalidateAndRebuild();
+    }, SharePreviewUpdateMode.full);
   }
 
   void _setLivePhotoEnabled(String assetId, bool value) {
@@ -578,10 +591,10 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
     _liveConfigGen++;
     _liveSession.clear();
     _liveLayers.clear();
-    setState(() => _livePhotoEnabled[assetId] = value);
-    if (_liveShareActive && _activeStyle != null) {
-      _ensureLiveLayers(_activeStyle!.id, _contentGen, _liveConfigGen);
-    }
+    _applySetting(
+      () => _livePhotoEnabled[assetId] = value,
+      SharePreviewUpdateMode.liveLayersOnly,
+    );
   }
 
   void _setLivePhotoAudio(String assetId, bool value) {
@@ -607,35 +620,35 @@ class _ShareSheetState extends State<ShareSheet> with TickerProviderStateMixin {
       customOptions: _isCustomDetailMode
           ? ShareCustomTemplateOptions(
               borderStyle: _custom.borderStyle,
+              borderColor: _custom.borderColor,
+              themeColors: _custom.themeColors,
               blurStrength: _custom.blurStrength,
               isLandscape: _custom.isLandscape,
               arrangement: _custom.arrangement,
-              onBorderStyleChanged: (v) {
-                setState(() {
-                  _confirmingDelete = false;
-                  _custom.setBorderStyle(v);
-                });
-                unawaited(_autoSaveCustomTemplate(backgroundChanged: false));
-                _invalidateAndRebuild();
-              },
-              onBlurStrengthChanged: (v) {
-                final activeId = _activeStyle?.id;
-                setState(() {
-                  _confirmingDelete = false;
-                  _custom.setBlurStrength(v, scrubbing: true);
-                  if (activeId != null) _previewCards.remove(activeId);
-                });
-                unawaited(_pumpBlurScrubRender());
-              },
-              onBlurStrengthChangeEnd: (v) => unawaited(_commitBlurStrength(v)),
-              onArrangementChanged: (v) {
-                setState(() {
-                  _confirmingDelete = false;
-                  _custom.setArrangement(v);
-                });
-                unawaited(_autoSaveCustomTemplate(backgroundChanged: false));
-                _invalidateAndRebuild();
-              },
+              onBorderStyleChanged: (v) => _applySetting(
+                () => _custom.setBorderStyle(v),
+                SharePreviewUpdateMode.fullAndSaveCustom,
+              ),
+              onBorderColorChanged: (c) => _applySetting(
+                () => _custom.setBorderColor(c),
+                SharePreviewUpdateMode.lowResLive,
+              ),
+              onBorderColorChangeEnd: (c) => _applySetting(
+                () => _custom.setBorderColor(c),
+                SharePreviewUpdateMode.fullAndSaveCustom,
+              ),
+              onBlurStrengthChanged: (v) => _applySetting(
+                () => _custom.setBlurStrength(v, scrubbing: true),
+                SharePreviewUpdateMode.lowResLive,
+              ),
+              onBlurStrengthChangeEnd: (v) => _applySetting(
+                () => _custom.setBlurStrength(v, scrubbing: false),
+                SharePreviewUpdateMode.fullAndRecacheBlur,
+              ),
+              onArrangementChanged: (v) => _applySetting(
+                () => _custom.setArrangement(v),
+                SharePreviewUpdateMode.fullAndSaveCustom,
+              ),
             )
           : null,
       onCaptionFontChanged: _setCaptionFont,

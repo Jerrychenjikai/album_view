@@ -315,6 +315,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shareBorderNone => 'No Border';
 
   @override
+  String get shareBorderColor => 'Border Color';
+
+  @override
+  String get shareThemeColors => 'Theme Colors';
+
+  @override
   String get sharePolaroidBorder => 'Polaroid Border';
 
   @override

@@ -3,25 +3,34 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../share/share_card.dart';
 import '../theme/app_theme.dart';
+import 'share_color_picker.dart';
 
 /// Custom template editing options displayed in `ShareSettingsMenu` when
 /// editing or previewing a custom template.
 class ShareCustomTemplateOptions {
   final CustomShareBorderStyle borderStyle;
+  final Color borderColor;
+  final List<Color> themeColors;
   final double blurStrength;
   final bool isLandscape;
   final CustomShareLayoutArrangement arrangement;
   final ValueChanged<CustomShareBorderStyle> onBorderStyleChanged;
+  final ValueChanged<Color> onBorderColorChanged;
+  final ValueChanged<Color> onBorderColorChangeEnd;
   final ValueChanged<double> onBlurStrengthChanged;
   final ValueChanged<double> onBlurStrengthChangeEnd;
   final ValueChanged<CustomShareLayoutArrangement> onArrangementChanged;
 
   const ShareCustomTemplateOptions({
     required this.borderStyle,
+    required this.borderColor,
+    required this.themeColors,
     required this.blurStrength,
     required this.isLandscape,
     required this.arrangement,
     required this.onBorderStyleChanged,
+    required this.onBorderColorChanged,
+    required this.onBorderColorChangeEnd,
     required this.onBlurStrengthChanged,
     required this.onBlurStrengthChangeEnd,
     required this.onArrangementChanged,
@@ -111,6 +120,7 @@ class ShareSettingsMenu extends StatelessWidget {
     final isEnglish = captionLanguage != 'zh';
     final custom = customOptions;
     final polaroidEnabled = custom?.borderStyle.isPolaroid ?? true;
+    final borderColorEnabled = custom != null && custom.borderStyle != CustomShareBorderStyle.none;
     final disabledPaper = DeskColors.muted.withValues(alpha: 0.45);
     final menuStyle = MenuStyle(
       backgroundColor: const WidgetStatePropertyAll(DeskColors.raised),
@@ -150,6 +160,47 @@ class ShareSettingsMenu extends StatelessWidget {
               style: const TextStyle(color: DeskColors.paper, fontSize: 13),
             ),
           ),
+          if (borderColorEnabled)
+            SubmenuButton(
+              menuStyle: menuStyle,
+              style: itemStyle,
+              menuChildren: [
+                ShareBorderColorPicker(
+                  color: custom.borderColor,
+                  themeColors: custom.themeColors,
+                  onColorChanged: custom.onBorderColorChanged,
+                  onColorChangeEnd: custom.onBorderColorChangeEnd,
+                ),
+              ],
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: custom.borderColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: DeskColors.line, width: 1),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    l10n.shareBorderColor,
+                    style: const TextStyle(color: DeskColors.paper, fontSize: 13),
+                  ),
+                ],
+              ),
+            )
+          else
+            MenuItemButton(
+              style: itemStyle,
+              onPressed: null,
+              child: Text(
+                l10n.shareBorderColor,
+                style: TextStyle(color: disabledPaper, fontSize: 13),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 6, 14, 4),
             child: SizedBox(

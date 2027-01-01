@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:album_viewer/l10n/app_localizations.dart';
 import 'package:album_viewer/models/media_asset.dart';
+import 'package:album_viewer/share/custom_share_palette.dart';
 import 'package:album_viewer/share/share_card.dart';
 import 'package:album_viewer/ui/share_sheet.dart';
 import 'package:flutter/foundation.dart';
@@ -53,6 +54,37 @@ Widget _wrapShare(Widget child) {
 }
 
 void main() {
+  test('extractBackgroundThemeColors extracts 5 distinct theme colors from a 5-band image', () {
+    final bands = [
+      (220, 40, 40),
+      (40, 190, 60),
+      (40, 90, 220),
+      (230, 210, 40),
+      (160, 50, 200),
+    ];
+    final image = img.Image(width: 100, height: 50);
+    for (var i = 0; i < bands.length; i++) {
+      final c = bands[i];
+      for (var y = 0; y < 50; y++) {
+        for (var x = i * 20; x < (i + 1) * 20; x++) {
+          image.setPixelRgb(x, y, c.$1, c.$2, c.$3);
+        }
+      }
+    }
+    final bytes = Uint8List.fromList(img.encodeJpg(image, quality: 95));
+    final palette = extractBackgroundThemeColors(bytes, count: 5);
+    expect(palette.length, 5);
+    for (final expected in bands) {
+      final matched = palette.any((c) {
+        final dr = ((c.r * 255).round() - expected.$1).abs();
+        final dg = ((c.g * 255).round() - expected.$2).abs();
+        final db = ((c.b * 255).round() - expected.$3).abs();
+        return dr < 35 && dg < 35 && db < 35;
+      });
+      expect(matched, isTrue, reason: 'Expected theme color near $expected in $palette');
+    }
+  });
+
   test('buildCustomShareLayouts computes minimal bounding box and centers + maximizes inside canvas', () {
     const polaroid = SharePolaroidStyle(frame: Color(0xFFF7F5F0), ink: Color(0xFF4A3424));
     for (final arrangement in CustomShareLayoutArrangement.values) {
@@ -169,6 +201,22 @@ void main() {
       );
       expect(listEquals(thinWithWatermark, thinWithoutWatermark), isFalse);
 
+      // Custom border color persists in JSON and changes thin border rendering.
+      await store.save(
+        reloaded.first.copyWith(
+          borderStyle: CustomShareBorderStyle.thin,
+          borderColorValue: 0xFF203848,
+          blurStrength: 0.0,
+        ),
+      );
+      final reloadedColored = await CustomShareTemplateStore(directoryProvider: () async => tempDir).loadAll();
+      expect(reloadedColored.first.borderColorValue, 0xFF203848);
+      final darkThinThumb = await composeShareCardThumbnail([photoBytes], styleId: 'custom_test_1');
+      final lightThinTemplate = reloadedColored.first.copyWith(borderColorValue: defaultCustomBorderColorValue);
+      await store.save(lightThinTemplate);
+      final lightThinThumb = await composeShareCardThumbnail([photoBytes], styleId: 'custom_test_1');
+      expect(listEquals(darkThinThumb, lightThinThumb), isFalse);
+
       // No border renders differently from thin border AND also draws bottom-center watermark pill.
       await store.save(reloaded.first.copyWith(borderStyle: CustomShareBorderStyle.none, blurStrength: 0.0));
       final noneWithWatermark = await composeShareCardPreview(
@@ -279,6 +327,30 @@ void main() {
       final cityBox = find.ancestor(of: find.text('Show City'), matching: find.byType(CheckboxMenuButton));
       expect(tester.widget<CheckboxMenuButton>(cityBox).onChanged, isNull);
 
+      // Open Border Color submenu (enabled for Thin Border) -> shows circular color wheel + 5 theme colors.
+      expect(find.text('Border Color'), findsOneWidget);
+      await tester.tap(find.text('Border Color'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('share-color-wheel')), findsOneWidget);
+      expect(find.text('Theme Colors'), findsOneWidget);
+      for (var i = 0; i < 5; i++) {
+        expect(find.byKey(ValueKey('share-theme-color-$i')), findsOneWidget);
+      }
+      // Tap a theme color swatch to apply it.
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('share-theme-color-0')));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+      });
+
+      // Switch Border to No Border -> Border Color becomes disabled.
+      await tester.tap(find.text('Border'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No Border'));
+      await tester.pumpAndSettle();
+      final borderColorBtn = find.ancestor(of: find.text('Border Color'), matching: find.byType(MenuItemButton));
+      expect(tester.widget<MenuItemButton>(borderColorBtn).onPressed, isNull);
+
       // Drag the Blur Background slider -> live low-res update, then commit + cache on release.
       await tester.runAsync(() async {
         final sliderRect = tester.getRect(find.byKey(const ValueKey('share-blur-slider')));
@@ -295,8 +367,15 @@ void main() {
       await tester.pumpAndSettle();
 
       // Return to gallery -> auto-saved 'Custom 1' appears in the Custom category row!
-      await tester.tap(find.text('Back'));
-      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Back'));
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 30; i++) {
+          if (find.text('Custom 1').evaluate().isNotEmpty) break;
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      });
       expect(find.text('Custom 1'), findsOneWidget);
 
       // Re-open 'Custom 1' and verify two-tap icon-only delete confirmation.

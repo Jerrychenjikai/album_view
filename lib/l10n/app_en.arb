@@ -143,6 +143,8 @@
   "shareBorderPolaroid": "Polaroid Border",
   "shareBorderThin": "Thin Border",
   "shareBorderNone": "No Border",
+  "shareBorderColor": "Border Color",
+  "shareThemeColors": "Theme Colors",
   "sharePolaroidBorder": "Polaroid Border",
   "shareBlurBackground": "Blur Background",
   "shareLayoutArrangement": "Photo Layout",

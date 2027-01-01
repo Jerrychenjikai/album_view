@@ -275,14 +275,22 @@ void _paintCustomThinBorder(
       ..color = const Color(0x45120E0A)
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, (border * 0.9).clamp(4.0, 24.0)),
   );
-  canvas.drawRect(rect, Paint()..color = _customPolaroidStyle.frame);
+  canvas.drawRect(
+    rect,
+    Paint()..color = spec.polaroidStyle?.frame ?? const Color(defaultCustomBorderColorValue),
+  );
   canvas.restore();
 }
 
-const SharePolaroidStyle _customPolaroidStyle = SharePolaroidStyle(
-  frame: Color(0xFFF7F5F0),
-  ink: Color(0xFF4A3424),
-);
+const int defaultCustomBorderColorValue = 0xFFF7F5F0;
+
+Color _inkForBorderColor(Color borderColor) =>
+    borderColor.computeLuminance() > 0.42 ? const Color(0xFF4A3424) : const Color(0xFFF3EFE4);
+
+SharePolaroidStyle _polaroidStyleForBorderColor(Color borderColor) => SharePolaroidStyle(
+      frame: borderColor,
+      ink: _inkForBorderColor(borderColor),
+    );
 
 /// Serializable user-created custom share template that compiles directly into
 /// a [ShareTemplateSpec].
@@ -293,6 +301,7 @@ class CustomShareTemplate {
   final double canvasWidth;
   final double canvasHeight;
   final CustomShareBorderStyle borderStyle;
+  final int borderColorValue;
   final double blurStrength;
   final CustomShareLayoutArrangement arrangement;
 
@@ -303,6 +312,7 @@ class CustomShareTemplate {
     required this.canvasWidth,
     required this.canvasHeight,
     required this.borderStyle,
+    this.borderColorValue = defaultCustomBorderColorValue,
     required this.blurStrength,
     required this.arrangement,
   });
@@ -310,6 +320,8 @@ class CustomShareTemplate {
   bool get isLandscape => canvasWidth >= canvasHeight;
 
   bool get hasPolaroidBorder => borderStyle.isPolaroid;
+
+  Color get borderColor => Color(borderColorValue);
 
   bool get blurBackground => blurStrength > 0.001;
 
@@ -319,6 +331,7 @@ class CustomShareTemplate {
     double? canvasWidth,
     double? canvasHeight,
     CustomShareBorderStyle? borderStyle,
+    int? borderColorValue,
     double? blurStrength,
     CustomShareLayoutArrangement? arrangement,
   }) {
@@ -329,6 +342,7 @@ class CustomShareTemplate {
       canvasWidth: canvasWidth ?? this.canvasWidth,
       canvasHeight: canvasHeight ?? this.canvasHeight,
       borderStyle: borderStyle ?? this.borderStyle,
+      borderColorValue: borderColorValue ?? this.borderColorValue,
       blurStrength: (blurStrength ?? this.blurStrength).clamp(0.0, 1.0),
       arrangement: arrangement ?? this.arrangement,
     );
@@ -341,6 +355,7 @@ class CustomShareTemplate {
         'canvasWidth': canvasWidth,
         'canvasHeight': canvasHeight,
         'borderStyle': borderStyle.name,
+        'borderColor': borderColorValue,
         'blurStrength': blurStrength,
         'arrangement': arrangement.name,
       };
@@ -350,6 +365,8 @@ class CustomShareTemplate {
     final ch = (json['canvasHeight'] as num?)?.toDouble() ?? 2304.0;
     final rawStrength = json['blurStrength'];
     final blurStrength = rawStrength is num ? rawStrength.toDouble().clamp(0.0, 1.0) : 0.0;
+    final rawColor = json['borderColor'];
+    final borderColorValue = rawColor is int ? rawColor : defaultCustomBorderColorValue;
     return CustomShareTemplate(
       id: (json['id'] as String?) ?? 'custom_${DateTime.now().millisecondsSinceEpoch}',
       name: (json['name'] as String?) ?? 'Custom',
@@ -357,6 +374,7 @@ class CustomShareTemplate {
       canvasWidth: cw,
       canvasHeight: ch,
       borderStyle: CustomShareBorderStyle.fromName(json['borderStyle'] as String?),
+      borderColorValue: borderColorValue,
       blurStrength: blurStrength,
       arrangement: CustomShareLayoutArrangement.fromName(
         json['arrangement'] as String?,
@@ -375,6 +393,7 @@ class CustomShareTemplate {
     final effectiveArrangement = arrangement.isLandscape == (normalized.width >= normalized.height)
         ? arrangement
         : CustomShareLayoutArrangement.defaultFor(isLandscape: normalized.width >= normalized.height);
+    final pStyle = _polaroidStyleForBorderColor(borderColor);
     return ShareTemplateSpec(
       id: id,
       defaultLabel: name,
@@ -386,8 +405,8 @@ class CustomShareTemplate {
       blurStrength: blurStrength,
       bypassBlurCache: bypassBlurCache,
       hasPolaroidBorder: hasPolaroidBorder,
-      ink: _customPolaroidStyle.ink,
-      polaroidStyle: hasPolaroidBorder ? _customPolaroidStyle : null,
+      ink: pStyle.ink,
+      polaroidStyle: borderStyle == CustomShareBorderStyle.none ? null : pStyle,
       slotFramePainter: borderStyle == CustomShareBorderStyle.thin ? _paintCustomThinBorder : null,
       foregroundPainter: hasPolaroidBorder
           ? null
@@ -401,7 +420,7 @@ class CustomShareTemplate {
         ch: normalized.height,
         arrangement: effectiveArrangement,
         borderStyle: borderStyle,
-        polaroidStyle: _customPolaroidStyle,
+        polaroidStyle: pStyle,
       ),
     );
   }

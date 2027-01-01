@@ -620,6 +620,18 @@ abstract class AppLocalizations {
   /// **'No Border'**
   String get shareBorderNone;
 
+  /// No description provided for @shareBorderColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Border Color'**
+  String get shareBorderColor;
+
+  /// No description provided for @shareThemeColors.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme Colors'**
+  String get shareThemeColors;
+
   /// No description provided for @sharePolaroidBorder.
   ///
   /// In en, this message translates to:
