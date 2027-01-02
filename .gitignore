@@ -50,4 +50,7 @@ app.*.map.json
 **/__pycache__/
 *.py[cod]
 marketing/blender_promo/output/
+**/*_keyframes/
+**/*_frames/
+marketing/blender_promo/generated/**/*_seq/
 
